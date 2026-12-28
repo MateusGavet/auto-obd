@@ -7,7 +7,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Exportação compatível com o relatório atual do Pit:
+ * Exportação compatível com o relatório de consumo:
  *  - viagens.csv: uma linha por sessão/segmento (início, fim, km, litros, método)
  *  - gps.csv: pontos brutos, sem suavização nem pontos inventados
  *  - obd.csv: amostras com todos os valores lidos

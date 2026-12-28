@@ -10,7 +10,7 @@ import org.json.JSONObject
  * Banco local (SQLite direto, sem ORM nesta v0).
  * Guarda TODOS os valores OBD lidos por amostra (JSON nome->valor), os pontos
  * GPS brutos (sem suavização, sem ponto inventado) e o resumo da sessão com
- * o método de cálculo de consumo usado — base da exportação para o Pit.
+ * o método de cálculo de consumo usado — base da exportação para análise.
  */
 class Db(ctx: Context) : SQLiteOpenHelper(ctx, "obd_meriva.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {

@@ -4,7 +4,7 @@
 Roda no PC do Mateus; o celular alcança pelo Tailscale (nada fica exposto
 na internet pública) e autentica com token compartilhado. Cada pacote
 (rota-<data>-s<id>.zip com viagens.csv/gps.csv/obd.csv) é salvo em
-<inbox>/ e descompactado em <inbox>/<nome-sem-zip>/. O Pit busca os
+<inbox>/ e descompactado em <inbox>/<nome-sem-zip>/. Os pacotes são buscados
 pacotes daqui via SSH/Tailscale e processa igual ao CSV manual.
 
 Uso (Windows, no PC):

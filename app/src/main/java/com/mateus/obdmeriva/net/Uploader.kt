@@ -15,13 +15,13 @@ import java.net.URLEncoder
  *
  * 1) **Google Drive (preferido)** — upload REST com OAuth (escopo
  *    `drive.file`, só arquivos criados pelo app) para a pasta
- *    "OBD Meriva Rotas" na conta do Mateus. O Pit lê pelo conector Drive.
+ *    pasta de rotas na conta do usuário.
  *    Passo único dele: criar o client ID OAuth (instruções no README) e
  *    tocar "Conectar Drive" uma vez.
  * 2) **HTTP POST com token** — receptor `tools/receptor_rotas.py` rodando
- *    no PC dele, alcançado pelo Tailscale do celular. A VM do Pit não
+ *    no PC, alcançado pelo Tailscale do celular. A rede externa não
  *    aceita conexões de entrada (cliente Tailscale só de saída), por isso
- *    o receptor fica no PC e o Pit busca os pacotes de lá via SSH.
+ *    o receptor fica no PC e os pacotes são buscados de lá via SSH.
  *
  * Sem canal configurado, os pacotes ficam na fila local (nada se perde) e
  * a tela mostra quantos estão pendentes.
