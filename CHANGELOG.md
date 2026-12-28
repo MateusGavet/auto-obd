@@ -1,4 +1,10 @@
-# Histórico de versões — OBD Meriva
+# Histórico de versões — Auto OBD
+
+## v0.6.0 — 28/12/2026
+- App generalizado para veículos em geral: nome Auto OBD, perfil do
+  veículo configurável (nome, cilindrada, combustível gasolina/etanol/
+  flex/diesel) alimentando o cálculo de consumo. Textos sem amarra a um
+  modelo específico; pacote interno mantido por compatibilidade OAuth.
 
 ## v0.5.2 — 28/12/2026
 - Client ID OAuth cifrado no código (não fica legível); removido retorno

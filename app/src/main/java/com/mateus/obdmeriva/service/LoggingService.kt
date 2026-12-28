@@ -54,7 +54,7 @@ import kotlin.math.sqrt
 /**
  * Serviço em primeiro plano (location + connectedDevice), v0.4 automação:
  *
- * - VIGIA: com a automação ligada, fica aguardando o ELM327 da Meriva
+ * - VIGIA: com a automação ligada, fica aguardando o ELM327 do veículo
  *   (tentativas periódicas de conexão SPP ao MAC salvo). Sem conexão OBD
  *   NADA é gravado — a pé/de carona não vira rota (regra do Mateus).
  * - GRAVAÇÃO: abre só quando a ECU responde com motor ligado (o ELM tem
@@ -79,7 +79,16 @@ class LoggingService : Service(), LocationListener {
     private lateinit var fila: UploadQueue
     private val maquina = RouteStateMachine(toleranciaQuedaMs = 90_000)
     private val acumulador = SessionAccumulator()
-    private val cfg = ConfigCombustivel()
+    private val cfg: ConfigCombustivel get() {
+        val (afr, dens) = when (Prefs.combustivel(this)) {
+            "gasolina" -> 14.7 to 745.0
+            "etanol" -> 9.0 to 789.0
+            "diesel" -> 14.5 to 832.0
+            else -> 13.5 to 760.0 // flex
+        }
+        return ConfigCombustivel(afr = afr, densidadeGL = dens,
+            cilindradaL = Prefs.cilindradaL(this))
+    }
 
     private var sessaoId = -1L
     private var simuladaAtual = false
@@ -144,7 +153,7 @@ class LoggingService : Service(), LocationListener {
     }
 
     private fun garantirThread() {
-        iniciarForeground("OBD Meriva", textoEstado())
+        iniciarForeground("Auto OBD", textoEstado())
         if (thread?.isAlive == true) return
         servicoAtivo = true
         thread = Thread { loopPrincipal() }.apply { start() }
@@ -193,17 +202,17 @@ class LoggingService : Service(), LocationListener {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE)
         nm.notify(1, Notification.Builder(this, CANAL)
-            .setContentTitle("OBD Meriva").setContentText(textoEstado())
+            .setContentTitle("Auto OBD").setContentText(textoEstado())
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(abrir).setOngoing(true).build())
     }
 
     private fun textoEstado(): String = when {
         sessaoId > 0 && simuladaAtual -> "Demo gravando (simulado)"
-        maquina.estado == EstadoRota.GRAVANDO -> "Gravando rota da Meriva"
+        maquina.estado == EstadoRota.GRAVANDO -> "Gravando rota"
         maquina.estado == EstadoRota.QUEDA_TOLERADA -> "Bluetooth caiu — aguardando reconexão"
         maquina.estado == EstadoRota.CONECTADO_SEM_MOTOR -> "ELM327 conectado — aguardando motor"
-        Prefs.automacaoLigada(this) -> "Aguardando a Meriva (automação ligada)"
+        Prefs.automacaoLigada(this) -> "Aguardando o veículo (automação ligada)"
         else -> "Automação desligada"
     }
 
@@ -261,14 +270,14 @@ class LoggingService : Service(), LocationListener {
             publicarStatus("Bluetooth desligado — automação aguardando")
             dormirInterrompivel(20_000); return
         }
-        publicarStatus("Procurando o ELM327 da Meriva…", conectando = true)
+        publicarStatus("Procurando o ELM327 do veículo…", conectando = true)
         val transport = Elm327Spp(adapter.getRemoteDevice(mac))
         val (descricao, erro) = conectarComTimeout(transport, 12_000)
         if (descricao == null) {
-            // Meriva fora de alcance/desligada: nada gravado, tenta de novo.
+            // Veículo fora de alcance/desligada: nada gravado, tenta de novo.
             // O motivo fica visível na tela (nada de falha em silêncio).
             Log.w(TAG, "vigia: ELM327 não respondeu: $erro")
-            publicarStatus("ELM327 não respondeu — aguardando a Meriva. " +
+            publicarStatus("ELM327 não respondeu — aguardando o veículo. " +
                 FluxoConexao.mensagemErroConexao(erro, timeout = erro == null))
             dormirInterrompivel(20_000); return
         }

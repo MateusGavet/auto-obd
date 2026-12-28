@@ -5,7 +5,7 @@ import kotlin.math.sin
 
 /**
  * Modo demo sem adaptador: gera um ciclo urbano sintético plausível para a
- * Meriva 1.4 (acelera, cruzeiro, para no semáforo...) para o Mateus ver a
+ * carro genérico (acelera, cruzeiro, para no semáforo...) para o Mateus ver a
  * tela funcionando e validar o cálculo antes de ter o ELM327.
  * Os dados são marcados como simulados na sessão/exportação.
  */

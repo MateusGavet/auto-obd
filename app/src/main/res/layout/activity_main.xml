@@ -27,11 +27,11 @@
         android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:layout_marginTop="8dp" />
 
-    <!-- v0.4: automação (grava só com o ELM327 da Meriva conectado + motor ligado). -->
+    <!-- v0.4: automação (grava só com o ELM327 do veículo conectado + motor ligado). -->
     <TextView android:id="@+id/statusAuto" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_marginTop="6dp"
         android:textSize="13sp"
-        android:text="Automação desligada. Grave só com o veículo: ligue a automação e defina o ELM327 da Meriva." />
+        android:text="Automação desligada. Grave só com o veículo: ligue a automação e defina o ELM327 do veículo." />
     <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
         android:layout_height="wrap_content">
         <Button android:id="@+id/btnAutomacao" android:layout_width="0dp"

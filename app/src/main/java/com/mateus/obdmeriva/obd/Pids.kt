@@ -18,7 +18,7 @@ object Pids {
     private fun a(b: IntArray) = b[0]
     private fun ab(b: IntArray) = b[0] * 256 + b[1]
 
-    /** Catálogo amplo: na conexão cruzamos com os PIDs que a Meriva realmente suporta. */
+    /** Catálogo amplo: na conexão cruzamos com os PIDs que o veículo realmente suporta. */
     val catalogo: List<PidDef> = listOf(
         PidDef(0x04, "carga_motor", "%", 1, PidDef.Taxa.FAST) { a(it) * 100.0 / 255 },
         PidDef(0x05, "temp_arrefecimento", "C", 1, PidDef.Taxa.MEDIUM) { a(it) - 40.0 },

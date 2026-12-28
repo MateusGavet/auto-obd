@@ -13,7 +13,23 @@ object Prefs {
     fun setAutomacaoLigada(ctx: Context, v: Boolean) =
         sp(ctx).edit().putBoolean("automacao", v).apply()
 
-    /** MAC do ELM327 da Meriva, escolhido uma única vez na tela. */
+    /** Perfil do veículo (genérico): nome, cilindrada e combustível.
+     * Padrão é o carro do Mateus; qualquer veículo OBD2 funciona trocando aqui. */
+    fun nomeVeiculo(ctx: Context): String =
+        sp(ctx).getString("veiculo_nome", "Meu veículo") ?: "Meu veículo"
+    fun cilindradaL(ctx: Context): Double =
+        sp(ctx).getFloat("veiculo_cilindrada", 1.4f).toDouble()
+    /** gasolina | etanol | flex | diesel */
+    fun combustivel(ctx: Context): String =
+        sp(ctx).getString("veiculo_combustivel", "flex") ?: "flex"
+    fun setVeiculo(ctx: Context, nome: String, cilindradaL: Double, combustivel: String) =
+        sp(ctx).edit()
+            .putString("veiculo_nome", nome.trim().ifBlank { "Meu veículo" })
+            .putFloat("veiculo_cilindrada", cilindradaL.toFloat())
+            .putString("veiculo_combustivel", combustivel.trim().lowercase())
+            .apply()
+
+    /** MAC do ELM327 do veículo, escolhido uma única vez na tela. */
     fun elmMac(ctx: Context): String? = sp(ctx).getString("elm_mac", null)
     fun elmNome(ctx: Context): String? = sp(ctx).getString("elm_nome", null)
     /**

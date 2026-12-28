@@ -78,7 +78,7 @@ class Elm327Spp(private val device: BluetoothDevice) : ObdTransport {
         comandoBruto("ATH0")        // sem cabeçalhos
         comandoBruto("ATAT1")       // timing adaptativo
         val versao = comandoBruto("ATI").trim()
-        // Caça ao protocolo: Meriva/GM Brasil costuma ser ISO 9141-2 ou
+        // Caça ao protocolo: GM Brasil e outros costumam ser ISO 9141-2 ou
         // KWP2000, cuja inicialização lenta estoura o timeout curto e o
         // ATSP0 sozinho devolve SEARCHING/UNABLE. Testa 0100 com timeout
         // longo em cada protocolo até a ECU responder 4100.

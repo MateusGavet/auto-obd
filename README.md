@@ -1,7 +1,9 @@
-# OBD Meriva
+# Auto OBD
 
-App Android pessoal de telemetria veicular para a Meriva Joy 1.4 flex 2010,
-com adaptador ELM327 Bluetooth (SPP). Grava rotas automaticamente — só com o
+App Android de telemetria veicular para **qualquer carro com OBD2** e
+adaptador ELM327 Bluetooth (SPP). Nasceu numa Meriva Joy 1.4 flex 2010,
+mas o perfil do veículo é configurável: nome, cilindrada e combustível
+(gasolina, etanol, flex ou diesel) — o cálculo de consumo se ajusta. Grava rotas automaticamente — só com o
 veículo conectado e motor ligado — e exporta tudo para análise de consumo e
 dicas de pilotagem econômica.
 
@@ -22,7 +24,7 @@ dicas de pilotagem econômica.
   registrando.
 - **GPS bruto** máximo, sem suavização nem ponto inventado; arquivo cortado
   é marcado incompleto.
-- **Envio automático** para o Google Drive (pasta "OBD Meriva Rotas", zip
+- **Envio automático** para o Google Drive (pasta de rotas no Drive, zip
   com CSVs) via popup nativo de contas do Play services — sem digitar ID.
   Canal alternativo: HTTP POST com token para `tools/receptor_rotas.py`
   rodando no PC via Tailscale.

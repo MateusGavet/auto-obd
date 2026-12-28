@@ -10,7 +10,7 @@ import kotlin.math.max
  *  2. MAF: PID 0110 (g/s de ar) / AFR / densidade do combustível.
  *  3. SPEED_DENSITY: estima o ar por MAP + temperatura de admissão + RPM,
  *     com cilindrada e eficiência volumétrica configuráveis. É o caminho
- *     provável na Meriva 1.4 (MAP, sem MAF) — exige calibração por abastecimento.
+ *     comum em carros só com MAP, sem MAF — exige calibração por abastecimento.
  *
  * O método usado fica explícito em cada amostra/exportação. O fator de
  * calibração (flex: gasolina x etanol mudam AFR e densidade) multiplica o
@@ -26,7 +26,7 @@ data class ConfigCombustivel(
     val densidadeGL: Double = 760.0,
     /** Fator de calibração por abastecimento (1,0 = sem ajuste). */
     val fatorCalibracao: Double = 1.0,
-    /** Cilindrada em litros (Meriva 1.4). */
+    /** Cilindrada em litros do motor (perfil do veículo). */
     val cilindradaL: Double = 1.4,
     /** Eficiência volumétrica estimada para speed-density. */
     val eficienciaVolumetrica: Double = 0.85,

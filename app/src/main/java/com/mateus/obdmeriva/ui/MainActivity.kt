@@ -92,7 +92,7 @@ class MainActivity : Activity() {
             m.controller.setZoom(16.0)
             m.controller.setCenter(GeoPoint(-25.4284, -49.2733)) // Curitiba
             linhaTrajeto = Polyline(m).apply { outlinePaint.strokeWidth = 8f }
-            marcador = Marker(m).apply { title = "Meriva" }
+            marcador = Marker(m).apply { title = Prefs.nomeVeiculo(this@MainActivity) }
             m.overlays.add(linhaTrajeto); m.overlays.add(marcador)
             mapa = m
         } catch (e: Throwable) {
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
             if (Prefs.elmMac(this) != null)
                 "Pronto. ELM327 salvo: $elmSalvo. Toque Connect ou ligue a automação."
             else
-                "Pronto. Toque em Definir ELM327 e escolha o adaptador pareado da Meriva.")
+                "Pronto. Toque em Definir ELM327 e escolha o adaptador pareado do veículo.")
         if (Prefs.automacaoLigada(this)) iniciarServico(LoggingService.ACAO_VIGIA)
     }
 
@@ -222,7 +222,7 @@ class MainActivity : Activity() {
             Log.e(TAG, "requestPermissions", e)
             pedidos.remove(codigo)
             mostrarStatus("Não consegui pedir permissão (${e.message}). " +
-                "Libere Bluetooth/localização em Configurações → Apps → OBD Meriva → Permissões.")
+                "Libere Bluetooth/localização em Configurações → Apps → Auto OBD → Permissões.")
             toast("Falha ao pedir permissão — veja o status na tela", longo = true)
         }
     }
@@ -256,7 +256,7 @@ class MainActivity : Activity() {
             !concedida(FluxoConexao.PERM_LOCALIZACAO_BG)) {
             mostrarStatus("Localização \"o tempo todo\" negada: a automação liga, " +
                 "mas o GPS em segundo plano pode não gravar. Libere em " +
-                "Configurações → Apps → OBD Meriva → Permissões → Localização.")
+                "Configurações → Apps → Auto OBD → Permissões → Localização.")
             toast("Sem localização o tempo todo, o GPS pode não gravar", longo = true)
         }
         if (avaliacao.faltandoOpcionais.isNotEmpty()) {
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
                 Uri.parse("package:$packageName")))
         } catch (e: Throwable) {
             Log.e(TAG, "abrir configurações do app", e)
-            toast("Abra Configurações → Apps → OBD Meriva → Permissões", longo = true)
+            toast("Abra Configurações → Apps → Auto OBD → Permissões", longo = true)
         }
     }
 
@@ -301,7 +301,7 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("Bluetooth desligado")
                 .setMessage("Ligue o Bluetooth do celular e pareie o ELM327 " +
-                    "(PIN 1234 ou 0000) com a ignição da Meriva ligada.")
+                    "(PIN 1234 ou 0000) com a ignição do veículo ligada.")
                 .setPositiveButton("Abrir Bluetooth") { _, _ ->
                     try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                     catch (e: Throwable) { Log.e(TAG, "abrir BT settings", e) }
@@ -334,7 +334,7 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("Nenhum dispositivo pareado")
                 .setMessage("O ELM327 precisa estar pareado no Android antes de " +
-                    "aparecer aqui.\n\n1. Pluge o adaptador na Meriva e ligue a ignição.\n" +
+                    "aparecer aqui.\n\n1. Pluge o adaptador no veículo e ligue a ignição.\n" +
                     "2. Configurações → Bluetooth → parear o adaptador (PIN 1234 ou 0000).\n" +
                     "3. Volte aqui e toque de novo.")
                 .setPositiveButton("Abrir Bluetooth") { _, _ ->
@@ -380,9 +380,9 @@ class MainActivity : Activity() {
     private fun definirElm() {
         val adapter = adaptadorPronto() ?: return
         val lista = pareados(adapter) ?: return
-        mostrarStatus("Escolha o ELM327 da Meriva na lista (${lista.size} pareado(s))…")
+        mostrarStatus("Escolha o ELM327 do veículo na lista (${lista.size} pareado(s))…")
         AlertDialog.Builder(this)
-            .setTitle("ELM327 da Meriva (gatilho da automação)")
+            .setTitle("ELM327 do veículo (gatilho da automação)")
             .setItems(lista.map { rotuloItem(it) }.toTypedArray()) { _, i ->
                 salvarElm(lista[i])
             }
@@ -433,7 +433,7 @@ class MainActivity : Activity() {
             return
         }
         if (Prefs.elmMac(this) == null) {
-            mostrarStatus("Primeiro defina o ELM327 da Meriva.")
+            mostrarStatus("Primeiro defina o ELM327 do veículo.")
             toast("Primeiro toque em Definir ELM327", longo = true)
             comPermissoes(FluxoConexao.Acao.DEFINIR_ELM) { definirElm() }
             return
@@ -484,7 +484,7 @@ class MainActivity : Activity() {
             val rotulo = FluxoConexao.rotuloDispositivo(Prefs.elmNome(this), Prefs.elmMac(this))
             mostrarStatus("Automação ligada: aguardando $rotulo. " +
                 "Grava só com o ELM327 conectado e motor ligado.")
-            toast("Automação ligada — aguardando a Meriva", longo = true)
+            toast("Automação ligada — aguardando o veículo", longo = true)
         }
         renderizar()
     }
@@ -545,6 +545,11 @@ class MainActivity : Activity() {
             layout.addView(e)
             return e
         }
+        val nomeVeiculo = campo("Nome do veículo", Prefs.nomeVeiculo(this))
+        val cilindrada = campo("Cilindrada do motor em litros (ex.: 1.4, 2.0)",
+            Prefs.cilindradaL(this).toString())
+        val combustivel = campo("Combustível: gasolina, etanol, flex ou diesel",
+            Prefs.combustivel(this))
         val clientId = campo("Client ID OAuth do Drive (passo único, ver README)",
             Prefs.driveClientId(this))
         val url = campo("URL do receptor no PC (Tailscale), ex.: http://100.x.x.x:8765/rota",
@@ -552,9 +557,12 @@ class MainActivity : Activity() {
         val token = campo("Token do receptor (o mesmo do receptor_rotas.py)",
             Prefs.tokenEnvio(this))
         AlertDialog.Builder(this)
-            .setTitle("Envio automático")
+            .setTitle("Veículo e envio automático")
             .setView(layout)
             .setPositiveButton("Salvar") { _, _ ->
+                Prefs.setVeiculo(this, nomeVeiculo.text.toString(),
+                    cilindrada.text.toString().replace(',', '.').toDoubleOrNull() ?: 1.4,
+                    combustivel.text.toString())
                 Prefs.setDriveClientId(this, clientId.text.toString())
                 Prefs.setEnvioHttp(this, url.text.toString(), token.text.toString())
                 mostrarStatus("Configuração de envio salva.")
@@ -666,7 +674,7 @@ class MainActivity : Activity() {
                     s.estadoRota == "GRAVANDO" -> "gravando rota"
                     s.estadoRota == "QUEDA_TOLERADA" -> "Bluetooth caiu, aguardando reconexão"
                     s.estadoRota == "CONECTADO_SEM_MOTOR" -> "conectado, aguardando motor"
-                    else -> "aguardando a Meriva"
+                    else -> "aguardando o veículo"
                 })
             append(" · fila de envio: ").append(s.filaPendente)
             append(" · Drive: ").append(if (DriveAuth.conectado(this@MainActivity)) "conectado" else "não")
