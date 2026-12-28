@@ -1,5 +1,9 @@
 # Histórico de versões — Auto OBD
 
+## v0.7.2 — 28/12/2026
+- Correção: GPS da rota não gravava (registro de localização sem Looper
+  na thread do serviço falhava em silêncio). Trajeto volta a ser gravado.
+
 ## v0.7.1 — 28/12/2026
 - Ícone de carro visto de cima no mapa, girando conforme a direção do
   dispositivo (bússola parado; rumo do GPS em movimento), com suavização.

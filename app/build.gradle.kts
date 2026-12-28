@@ -10,8 +10,8 @@ android {
         applicationId = "com.mateus.obdmeriva"
         minSdk = 26
         targetSdk = 34
-        versionCode = 19
-        versionName = "0.7.1"
+        versionCode = 20
+        versionName = "0.7.2"
     }
     buildTypes { release { isMinifyEnabled = false } }
     testOptions { unitTests { isIncludeAndroidResources = true } }

@@ -556,9 +556,12 @@ class LoggingService : Service(), LocationListener {
     private fun iniciarGps() {
         val lm = getSystemService(LocationManager::class.java)
         // GPS puro a 1 Hz, sem filtro de distância: ponto bruto é o dado.
-        runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this) }
+        // Looper principal explícito: o serviço roda em thread própria sem
+        // Looper e o registro sem ele falhava em silêncio (rota sem GPS).
+        val looper = android.os.Looper.getMainLooper()
+        runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, looper) }
             .onFailure { Log.w(TAG, "GPS provider indisponível/sem permissão", it) }
-        runCatching { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000L, 0f, this) }
+        runCatching { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000L, 0f, this, looper) }
             .onFailure { Log.w(TAG, "network provider indisponível/sem permissão", it) }
     }
 
