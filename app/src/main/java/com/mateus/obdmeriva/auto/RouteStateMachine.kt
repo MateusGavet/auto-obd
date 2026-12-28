@@ -3,7 +3,7 @@ package com.mateus.obdmeriva.auto
 /**
  * Máquina de estados da automação (lógica pura, testada).
  *
- * Regra do Mateus (27/12/2026): gravar SOMENTE com o veículo. O gatilho é a
+ * Regra central: gravar SOMENTE com o veículo. O gatilho é a
  * conexão Bluetooth com o ELM327 da Meriva — nada de movimento/atividade.
  * A pé ou de carona, sem conexão OBD, nenhuma rota é gravada.
  *

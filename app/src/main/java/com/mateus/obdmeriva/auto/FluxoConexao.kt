@@ -33,7 +33,7 @@ object FluxoConexao {
         Acao.DEMO -> emptyList()
     }
 
-    /** Permissões pedidas junto, mas cuja negação só gera aviso. */
+    /** Permissões solicitadas junto, mas cuja negação só gera aviso. */
     fun opcionais(acao: Acao, sdk: Int): List<String> {
         val lista = mutableListOf<String>()
         when (acao) {

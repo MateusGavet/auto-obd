@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Regra do Mateus: gravar somente com o veículo (conexão ELM327 + motor). */
+/** Regra central: gravar somente com o veículo (conexão ELM327 + motor). */
 class RouteStateMachineTest {
 
     @Test fun semElmNuncaGrava() {

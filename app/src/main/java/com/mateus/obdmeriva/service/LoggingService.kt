@@ -56,7 +56,7 @@ import kotlin.math.sqrt
  *
  * - VIGIA: com a automação ligada, fica aguardando o ELM327 do veículo
  *   (tentativas periódicas de conexão SPP ao MAC salvo). Sem conexão OBD
- *   NADA é gravado — a pé/de carona não vira rota (regra do Mateus).
+ *   NADA é gravado — a pé/de carona não vira rota (regra do produto).
  * - GRAVAÇÃO: abre só quando a ECU responde com motor ligado (o ELM tem
  *   energia constante da porta OBD; conectado ≠ dirigindo). GPS bruto
  *   ~1 Hz só durante a rota + OBD escalonado, persistência incremental

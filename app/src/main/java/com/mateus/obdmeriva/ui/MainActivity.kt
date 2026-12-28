@@ -45,7 +45,7 @@ import java.util.Locale
  * Tela provisória única: velocidade, RPM, consumo, mapa e botões.
  *
  * v0.4.1 (correção do bug reportado em 27/12/2026 — "apertar conectar
- * nada acontece, selecionar o OBD não registra"): permissões são pedidas
+ * nada acontece, selecionar o OBD não registra"): permissões são solicitadas
  * POR AÇÃO (só Bluetooth bloqueia definir/conectar; localização e
  * notificações negadas geram aviso, não bloqueio silencioso), cada
  * pedido tem callback próprio (sem slot único sobrescrito), selecionar
@@ -439,7 +439,7 @@ class MainActivity : Activity() {
             return
         }
         comPermissoes(FluxoConexao.Acao.AUTOMACAO) {
-            // Localização "sempre" é pedida à parte (Android 11+); a
+            // Localização "sempre" é solicitada à parte (Android 11+); a
             // negação não bloqueia a automação, só avisa que o GPS em
             // segundo plano pode não gravar.
             if (Build.VERSION.SDK_INT >= 29 && !concedida(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {

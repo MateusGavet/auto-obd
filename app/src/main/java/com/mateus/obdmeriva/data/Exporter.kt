@@ -12,7 +12,7 @@ import java.util.Locale
  *  - gps.csv: pontos brutos, sem suavização nem pontos inventados
  *  - obd.csv: amostras com todos os valores lidos
  * Segmentos separados por até 20 min agrupam numa rota só na APRESENTAÇÃO
- * (regra do Mateus) — a exportação mantém os segmentos crus e o agrupamento
+ * (regra do produto) — a exportação mantém os segmentos crus e o agrupamento
  * é feito por quem lê, sem alterar km/litros.
  */
 object Exporter {

@@ -14,7 +14,7 @@ object Prefs {
         sp(ctx).edit().putBoolean("automacao", v).apply()
 
     /** Perfil do veículo (genérico): nome, cilindrada e combustível.
-     * Padrão é o carro do Mateus; qualquer veículo OBD2 funciona trocando aqui. */
+     * Qualquer veículo OBD2 funciona ajustando o perfil aqui. */
     fun nomeVeiculo(ctx: Context): String =
         sp(ctx).getString("veiculo_nome", "Meu veículo") ?: "Meu veículo"
     fun cilindradaL(ctx: Context): Double =
