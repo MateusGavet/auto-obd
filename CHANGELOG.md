@@ -36,11 +36,11 @@
   Erro 400 com client ID Android). Migração para o popup nativo.
 
 ## v0.4.1 — 27/12/2026
-- Permissões pedidas por ação, retorno visível em todo botão (conectar não
+- Permissões por ação, retorno visível em todo botão (conectar não
   respondia — bug corrigido).
 
 ## v0.4.0 — 27/12/2026
-- Automação completa pedida: sem primeiro plano, sem envio manual, grava
+- Automação completa: sem primeiro plano, sem envio manual, grava
   só com o veículo/ELM327 conectado.
 
 ## v0.1.0–v0.3.x — dezembro/2026

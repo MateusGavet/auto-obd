@@ -585,7 +585,7 @@ class MainActivity : Activity() {
             return
         }
         aviso.visibility = View.GONE
-        // Pedido do Mateus (28/12/2026): perguntar toda vez qual app de
+        // Perguntar toda vez qual app de
         // navegação usar, nunca abrir o Maps no automático.
         android.app.AlertDialog.Builder(this)
             .setTitle(if (navegar) "Navegar com qual app?" else "Buscar com qual app?")

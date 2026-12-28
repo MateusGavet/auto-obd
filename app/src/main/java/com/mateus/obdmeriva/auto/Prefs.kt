@@ -8,7 +8,7 @@ object Prefs {
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(NOME, Context.MODE_PRIVATE)
 
-    /** Automação ligada pelo Mateus (vigia roda após boot/abertura). */
+    /** Automação ligada pelo usuário (vigia roda após boot/abertura). */
     fun automacaoLigada(ctx: Context): Boolean = sp(ctx).getBoolean("automacao", false)
     fun setAutomacaoLigada(ctx: Context, v: Boolean) =
         sp(ctx).edit().putBoolean("automacao", v).apply()
@@ -53,7 +53,7 @@ object Prefs {
 
     /**
      * OAuth do Google Drive: client ID Android do projeto GavetRecorder,
-     * embutido (pedido do Mateus 27/12/2026: nada manual, vai automático).
+     * embutido: nada manual, login automático.
      * Não é segredo: identifica pacote+assinatura. Campo em Configurar
      * envio continua existindo só para trocar, se um dia precisar.
      */
