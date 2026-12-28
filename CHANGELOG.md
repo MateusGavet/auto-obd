@@ -9,6 +9,8 @@
   status da conexão embaixo.
 - Aba Rotas: histórico com data, km, litros, média km/L, duração e
   tempo parado; toque abre o trajeto no mapa.
+- Correção na mesma versão: fechamento ao abrir por tipo de componente
+  incompatível nos botões de navegação da nova tela.
 
 ## v0.6.0 — 28/12/2026
 - App generalizado para veículos em geral: nome Auto OBD, perfil do

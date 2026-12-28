@@ -149,8 +149,8 @@ class MainActivity : Activity() {
             }.start()
         }
         val campoDestino = findViewById<EditText>(R.id.destino)
-        findViewById<Button>(R.id.btnNavegar).setOnClickListener { abrirMaps(navegar = true) }
-        findViewById<Button>(R.id.btnBuscarMaps).setOnClickListener { abrirMaps(navegar = false) }
+        findViewById<View>(R.id.btnNavegar).setOnClickListener { abrirMaps(navegar = true) }
+        findViewById<View>(R.id.btnBuscarMaps).setOnClickListener { abrirMaps(navegar = false) }
         campoDestino.setOnEditorActionListener { _, acao, _ ->
             if (acao == EditorInfo.IME_ACTION_GO || acao == EditorInfo.IME_ACTION_SEARCH) {
                 abrirMaps(navegar = true); true
