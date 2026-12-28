@@ -5,6 +5,8 @@
   dispositivo (bússola parado; rumo do GPS em movimento), com suavização.
 - Client ID OAuth não é mais exibido nas configurações.
 - Botão Apagar rotas no menu, com confirmação.
+- Acima de 10 km/h o ícone segue o rumo da rua sem balançar; desenho do
+  carro redesenhado e, à noite, com feixe de luz dos faróis.
 
 ## v0.7.0 — 28/12/2026
 - Novo visual com identidade própria (azul-petróleo + verde-menta):

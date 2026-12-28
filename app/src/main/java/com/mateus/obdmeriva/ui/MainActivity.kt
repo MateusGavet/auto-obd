@@ -681,6 +681,11 @@ class MainActivity : Activity() {
     }
 
     private fun renderizar() {
+        val noite = ehNoite()
+        if (iconeNoite != noite) {
+            iconeNoite = noite
+            marcador?.icon = iconeCarro()
+        }
         val s = SessionState.atual
         fun fmt(v: Double, casas: Int) = String.format(Locale("pt", "BR"), "%.${casas}f", v)
         val local = mensagemLocal
@@ -744,44 +749,123 @@ class MainActivity : Activity() {
     // ---------------- ícone do carro orientado ----------------
 
     private var rumoAtual = 0f
+    private var iconeNoite: Boolean? = null
+
+    /** Noite = 18h30 às 6h30 (aproximação simples, sem API). */
+    private fun ehNoite(): Boolean {
+        val agora = java.util.Calendar.getInstance()
+        val minutos = agora.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
+            agora.get(java.util.Calendar.MINUTE)
+        return minutos >= 18 * 60 + 30 || minutos < 6 * 60 + 30
+    }
 
     /** Carro visto de cima, desenhado na identidade do app (frente para cima). */
     private fun iconeCarro(): android.graphics.drawable.Drawable {
-        val tam = 120
+        val tam = 180
         val bmp = android.graphics.Bitmap.createBitmap(
-            tam, tam, android.graphics.Bitmap.Config.ARGB_8888)
+            tam, 260, android.graphics.Bitmap.Config.ARGB_8888)
         val c = android.graphics.Canvas(bmp)
+        c.translate(0f, 60f)
+        if (ehNoite()) {
+            // Feixe dos faróis: dois cones de luz amarelada à frente.
+            for (cx in listOf(61f, 119f)) {
+                val feixe = android.graphics.Path().apply {
+                    moveTo(cx - 7f, 18f)
+                    lineTo(cx + 7f, 18f)
+                    lineTo(cx + 34f, -70f)
+                    lineTo(cx - 34f, -70f)
+                    close()
+                }
+                c.drawPath(feixe, android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = android.graphics.LinearGradient(0f, 18f, 0f, -70f,
+                        android.graphics.Color.parseColor("#99FFE9A8"),
+                        android.graphics.Color.parseColor("#00FFE9A8"),
+                        android.graphics.Shader.TileMode.CLAMP)
+                })
+            }
+            // brilho nos faróis
+            for (cx in listOf(61f, 119f)) {
+                c.drawCircle(cx, 20f, 16f, android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = android.graphics.RadialGradient(cx, 20f, 16f,
+                        android.graphics.Color.parseColor("#CCFFF3C4"),
+                        android.graphics.Color.parseColor("#00FFF3C4"),
+                        android.graphics.Shader.TileMode.CLAMP)
+                })
+            }
+        }
+        fun tinta(cor: String) = android.graphics.Paint(
+            android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor(cor)
+        }
+        // sombra suave
+        c.drawOval(38f, 22f, 146f, 168f, tinta("#33000000"))
+        // rodas discretas
+        val roda = tinta("#101820")
+        for (x in listOf(34f, 132f)) for (y in listOf(38f, 118f))
+            c.drawRoundRect(x, y, x + 14f, y + 30f, 6f, 6f, roda)
+        // carroceria com degradê (verde-menta escuro -> claro)
         val corpo = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#0E7A5B")
+            shader = android.graphics.LinearGradient(45f, 0f, 135f, 0f,
+                android.graphics.Color.parseColor("#0B5C46"),
+                android.graphics.Color.parseColor("#17B98A"),
+                android.graphics.Shader.TileMode.CLAMP)
         }
+        val silhueta = android.graphics.Path().apply {
+            moveTo(62f, 14f)
+            cubicTo(78f, 6f, 102f, 6f, 118f, 14f)
+            cubicTo(134f, 24f, 140f, 44f, 140f, 76f)
+            lineTo(140f, 128f)
+            cubicTo(140f, 152f, 128f, 166f, 108f, 168f)
+            lineTo(72f, 168f)
+            cubicTo(52f, 166f, 40f, 152f, 40f, 128f)
+            lineTo(40f, 76f)
+            cubicTo(40f, 44f, 46f, 24f, 62f, 14f)
+            close()
+        }
+        c.drawPath(silhueta, corpo)
+        // contorno claro fino
+        c.drawPath(silhueta, android.graphics.Paint(
+            android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 3f
+            color = android.graphics.Color.parseColor("#E8FFF6")
+        })
+        // vidros com degradê azulado
         val vidro = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#BFEFE0")
+            shader = android.graphics.LinearGradient(0f, 40f, 0f, 140f,
+                android.graphics.Color.parseColor("#DFF6FF"),
+                android.graphics.Color.parseColor("#7FB6CC"),
+                android.graphics.Shader.TileMode.CLAMP)
         }
-        val roda = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#0B1220")
-        }
-        val luz = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#FFD166")
-        }
-        // rodas
-        for (x in listOf(18f, 88f)) for (y in listOf(24f, 80f))
-            c.drawRoundRect(x, y, x + 14f, y + 22f, 5f, 5f, roda)
-        // carroceria
-        c.drawRoundRect(28f, 8f, 92f, 112f, 22f, 22f, corpo)
-        // para-brisa e teto
-        c.drawRoundRect(36f, 34f, 84f, 52f, 8f, 8f, vidro)
-        c.drawRoundRect(38f, 56f, 82f, 84f, 10f, 10f, corpo)
-        c.drawRoundRect(38f, 88f, 82f, 100f, 8f, 8f, vidro)
-        // faróis (frente = cima)
-        c.drawCircle(40f, 16f, 6f, luz)
-        c.drawCircle(80f, 16f, 6f, luz)
+        // para-brisa
+        c.drawRoundRect(54f, 46f, 126f, 74f, 14f, 14f, vidro)
+        // teto
+        c.drawRoundRect(56f, 78f, 124f, 118f, 12f, 12f, tinta("#0E7A5B"))
+        // vidro traseiro
+        c.drawRoundRect(58f, 122f, 122f, 142f, 10f, 10f, vidro)
+        // retrovisores
+        c.drawRoundRect(30f, 58f, 44f, 72f, 6f, 6f, tinta("#0B5C46"))
+        c.drawRoundRect(136f, 58f, 150f, 72f, 6f, 6f, tinta("#0B5C46"))
+        // faróis
+        val farol = tinta("#FFE9A8")
+        c.drawOval(50f, 14f, 72f, 26f, farol)
+        c.drawOval(108f, 14f, 130f, 26f, farol)
+        // lanternas traseiras
+        val lanterna = tinta("#FF6B5E")
+        c.drawRoundRect(50f, 156f, 72f, 164f, 4f, 4f, lanterna)
+        c.drawRoundRect(108f, 156f, 130f, 164f, 4f, 4f, lanterna)
         return android.graphics.drawable.BitmapDrawable(resources, bmp)
     }
 
-    private fun girarCarro(rumoGraus: Float) {
-        // Suaviza a virada para não tremer com o sensor.
+    private fun girarCarro(rumoGraus: Float, firme: Boolean = false) {
+        // Suaviza a virada; em movimento (firme) ignora tremida pequena
+        // e acompanha a rua sem balançar.
         var delta = ((rumoGraus - rumoAtual + 540f) % 360f) - 180f
-        rumoAtual = (rumoAtual + delta * 0.35f + 360f) % 360f
+        if (firme && kotlin.math.abs(delta) < 3f) return
+        val fator = if (firme) 0.6f else 0.35f
+        rumoAtual = (rumoAtual + delta * fator + 360f) % 360f
         marcador?.rotation = rumoAtual
         mapa?.invalidate()
     }
@@ -806,8 +890,9 @@ class MainActivity : Activity() {
                         }
                     }
                     if (!temGravidade || !temCampo) return
-                    // Em movimento, o rumo do GPS manda; parado, a bússola.
-                    if (SessionState.atual.velocidadeKmh > 5) return
+                    // Acima de 10 km/h quem manda é o rumo do GPS (rua);
+                    // abaixo disso, a bússola do aparelho.
+                    if (SessionState.atual.velocidadeKmh > 10) return
                     val rot = FloatArray(9); val orient = FloatArray(3)
                     if (android.hardware.SensorManager.getRotationMatrix(
                             rot, null, gravidade, campo)) {
@@ -866,7 +951,9 @@ class MainActivity : Activity() {
                     val m = mapa ?: return
                     val p = GeoPoint(loc.latitude, loc.longitude)
                     if (SessionState.atual.lat == null) marcador?.position = p
-                    if (loc.hasBearing() && loc.speed > 1f) girarCarro(loc.bearing)
+                    // Acima de 10 km/h o ícone segue a rua (rumo do GPS), firme.
+                    if (loc.hasBearing() && loc.speed * 3.6f > 10f)
+                        girarCarro(loc.bearing, firme = true)
                     if (!centralizou) { m.controller.setCenter(p); centralizou = true }
                     else if (seguindo && SessionState.atual.lat == null)
                         m.controller.animateTo(p)
