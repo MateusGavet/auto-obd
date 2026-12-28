@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:padding="12dp">
+
+    <TextView android:id="@+id/status" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="Desconectado" android:textSize="14sp" />
+
+    <GridLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:columnCount="2" android:layout_marginTop="8dp">
+        <TextView android:id="@+id/velocidade" android:layout_width="0dp"
+            android:layout_columnWeight="1" android:textSize="34sp" android:text="0 km/h" />
+        <TextView android:id="@+id/rpm" android:layout_width="0dp"
+            android:layout_columnWeight="1" android:textSize="34sp" android:text="0 rpm" />
+        <TextView android:id="@+id/consumoAtual" android:layout_width="0dp"
+            android:layout_columnWeight="1" android:textSize="20sp" android:text="Atual (5s): —" />
+        <TextView android:id="@+id/consumoMedio" android:layout_width="0dp"
+            android:layout_columnWeight="1" android:textSize="20sp" android:text="Médio sessão: —" />
+        <TextView android:id="@+id/kmRodados" android:layout_width="0dp"
+            android:layout_columnWeight="1" android:textSize="20sp" android:text="0,0 km" />
+        <TextView android:id="@+id/litrosSessao" android:layout_width="0dp"
+            android:layout_columnWeight="1" android:textSize="20sp" android:text="0,00 L" />
+    </GridLayout>
+
+    <!-- Mapa entra por código (MainActivity): se o osmdroid falhar, a tela abre sem ele. -->
+    <FrameLayout android:id="@+id/mapaContainer"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="8dp" />
+
+    <!-- v0.4: automação (grava só com o ELM327 da Meriva conectado + motor ligado). -->
+    <TextView android:id="@+id/statusAuto" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="6dp"
+        android:textSize="13sp"
+        android:text="Automação desligada. Grave só com o veículo: ligue a automação e defina o ELM327 da Meriva." />
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <Button android:id="@+id/btnAutomacao" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="Ligar automação" />
+        <Button android:id="@+id/btnDefinirElm" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="Definir ELM327" />
+        <Button android:id="@+id/btnEnviarAgora" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="Enviar fila" />
+    </LinearLayout>
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <Button android:id="@+id/btnDrive" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="Conectar Drive" />
+        <Button android:id="@+id/btnConfigEnvio" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="Configurar envio" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textSize="12sp"
+        android:text="Permissões: localização \u201csempre\u201d, Bluetooth e notificações; bateria do app \u201csem restrição\u201d (Samsung). Sem conexão com o ELM327 nada é gravado (a pé/carona não vira rota)." />
+
+    <!-- v0.3: destino + navegação abrindo o Google Maps (intent, sem chave/custo). -->
+    <EditText android:id="@+id/destino" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:hint="Destino (endereço ou nome do lugar)"
+        android:inputType="textPostalAddress" android:singleLine="true"
+        android:imeOptions="actionGo" />
+    <TextView android:id="@+id/avisoDestino" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:textSize="13sp"
+        android:visibility="gone" />
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <Button android:id="@+id/btnNavegar" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="Navegar" />
+        <Button android:id="@+id/btnBuscarMaps" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="Buscar no Maps" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textSize="12sp"
+        android:text="Rota econômica: escolha dentro do Google Maps (não dá para pré-selecionar aqui). Se a sessão estiver ativa, o registro OBD/GPS continua em segundo plano." />
+
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="8dp">
+        <Button android:id="@+id/btnConnect" android:layout_width="0dp"
+            android:layout_weight="2" android:layout_height="wrap_content" android:text="Connect" />
+        <Button android:id="@+id/btnDemo" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="Demo" />
+        <Button android:id="@+id/btnExportar" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:text="Exportar" />
+    </LinearLayout>
+</LinearLayout>

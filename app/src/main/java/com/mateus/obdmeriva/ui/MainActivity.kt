@@ -1,0 +1,699 @@
+package com.mateus.obdmeriva.ui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Log
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.mateus.obdmeriva.R
+import com.mateus.obdmeriva.auto.FluxoConexao
+import com.mateus.obdmeriva.auto.Prefs
+import com.mateus.obdmeriva.data.Db
+import com.mateus.obdmeriva.data.Exporter
+import com.mateus.obdmeriva.net.DriveAuth
+import com.mateus.obdmeriva.service.LoggingService
+import com.mateus.obdmeriva.service.SessionState
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
+import java.util.Locale
+
+/**
+ * Tela provisória única: velocidade, RPM, consumo, mapa e botões.
+ *
+ * v0.4.1 (correção do bug reportado em 27/12/2026 — "apertar conectar
+ * nada acontece, selecionar o OBD não registra"): permissões são pedidas
+ * POR AÇÃO (só Bluetooth bloqueia definir/conectar; localização e
+ * notificações negadas geram aviso, não bloqueio silencioso), cada
+ * pedido tem callback próprio (sem slot único sobrescrito), selecionar
+ * o ELM327 salva com commit + leitura de volta e confirma na tela, e
+ * TODO botão dá feedback visível imediato (status + toast), inclusive
+ * falha com o motivo. Nenhuma exceção é engolida em silêncio.
+ */
+class MainActivity : Activity() {
+    private var mapa: MapView? = null
+    private var linhaTrajeto: Polyline? = null
+    private var marcador: Marker? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var centralizou = false
+
+    /** Mensagem local recente: tem prioridade no status por alguns segundos. */
+    private var mensagemLocal: String? = null
+    private var mensagemLocalAteMs = 0L
+
+    private val atualizar = object : Runnable {
+        override fun run() {
+            renderizar()
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == DriveAuth.REQ_AUTH) DriveAuth.tratarResultado(this, data)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        try { Configuration.getInstance().userAgentValue = packageName }
+        catch (e: Throwable) { Log.w(TAG, "osmdroid config", e) }
+        setContentView(R.layout.activity_main)
+        try {
+            val m = MapView(this)
+            findViewById<android.widget.FrameLayout>(R.id.mapaContainer).addView(
+                m, android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+            m.setTileSource(TileSourceFactory.MAPNIK)
+            m.setMultiTouchControls(true)
+            m.controller.setZoom(16.0)
+            m.controller.setCenter(GeoPoint(-25.4284, -49.2733)) // Curitiba
+            linhaTrajeto = Polyline(m).apply { outlinePaint.strokeWidth = 8f }
+            marcador = Marker(m).apply { title = "Meriva" }
+            m.overlays.add(linhaTrajeto); m.overlays.add(marcador)
+            mapa = m
+        } catch (e: Throwable) {
+            Log.e(TAG, "mapa indisponível", e)
+            mapa = null
+            findViewById<View>(R.id.mapaContainer).visibility = View.GONE
+            mostrarStatus("Mapa indisponível (${e.javaClass.simpleName}); OBD e registro funcionam sem ele.")
+        }
+
+        findViewById<Button>(R.id.btnConnect).setOnClickListener {
+            if (SessionState.atual.rodando) {
+                mostrarStatus("Encerrando a sessão…")
+                parar()
+            } else {
+                mostrarStatus("Connect: verificando permissões…")
+                comPermissoes(FluxoConexao.Acao.CONECTAR_MANUAL) { conectarManual() }
+            }
+        }
+        findViewById<Button>(R.id.btnDemo).setOnClickListener {
+            if (SessionState.atual.rodando) {
+                mostrarStatus("Encerrando a sessão…")
+                parar()
+            } else {
+                mostrarStatus("Iniciando Demo (simulado)…")
+                comPermissoes(FluxoConexao.Acao.DEMO) { iniciar(simulada = true, mac = null) }
+            }
+        }
+        findViewById<Button>(R.id.btnExportar).setOnClickListener {
+            mostrarStatus("Exportando CSVs…")
+            Thread {
+                val msg = try {
+                    "Exportado em ${Exporter.exportar(this, Db(this)).absolutePath}"
+                } catch (e: Throwable) {
+                    Log.e(TAG, "exportar", e)
+                    "Falha ao exportar: ${e.message ?: e.javaClass.simpleName}"
+                }
+                runOnUiThread { mostrarStatus(msg); toast(msg, longo = true) }
+            }.start()
+        }
+        val campoDestino = findViewById<EditText>(R.id.destino)
+        findViewById<Button>(R.id.btnNavegar).setOnClickListener { abrirMaps(navegar = true) }
+        findViewById<Button>(R.id.btnBuscarMaps).setOnClickListener { abrirMaps(navegar = false) }
+        campoDestino.setOnEditorActionListener { _, acao, _ ->
+            if (acao == EditorInfo.IME_ACTION_GO || acao == EditorInfo.IME_ACTION_SEARCH) {
+                abrirMaps(navegar = true); true
+            } else false
+        }
+        findViewById<Button>(R.id.btnAutomacao).setOnClickListener { alternarAutomacao() }
+        findViewById<Button>(R.id.btnDefinirElm).setOnClickListener {
+            mostrarStatus("Definir ELM327: verificando permissões…")
+            comPermissoes(FluxoConexao.Acao.DEFINIR_ELM) { definirElm() }
+        }
+        findViewById<Button>(R.id.btnEnviarAgora).setOnClickListener {
+            if (iniciarServico(LoggingService.ACAO_ENVIAR_AGORA)) {
+                mostrarStatus("Tentando enviar a fila de rotas…")
+                toast("Tentando enviar a fila…")
+            }
+        }
+        findViewById<Button>(R.id.btnDrive).setOnClickListener {
+            if (DriveAuth.conectado(this)) {
+                DriveAuth.desconectar(this)
+                mostrarStatus("Drive desconectado.")
+                toast("Drive desconectado")
+            } else if (!DriveAuth.iniciarLogin(this)) {
+                mostrarStatus("Cole primeiro o client ID do Drive em Configurar envio.")
+                toast("Cole primeiro o client ID do Drive em Configurar envio", longo = true)
+            } else {
+                mostrarStatus("Abrindo o login do Google Drive…")
+            }
+        }
+        findViewById<Button>(R.id.btnConfigEnvio).setOnClickListener { configurarEnvio() }
+
+        // Sem pedido de permissão em massa na abertura (era parte do bug):
+        // cada botão pede só o que precisa, na hora do toque.
+        val elmSalvo = FluxoConexao.rotuloDispositivo(Prefs.elmNome(this), Prefs.elmMac(this))
+        mostrarStatus(
+            if (Prefs.elmMac(this) != null)
+                "Pronto. ELM327 salvo: $elmSalvo. Toque Connect ou ligue a automação."
+            else
+                "Pronto. Toque em Definir ELM327 e escolha o adaptador pareado da Meriva.")
+        if (Prefs.automacaoLigada(this)) iniciarServico(LoggingService.ACAO_VIGIA)
+    }
+
+    // ---------------- feedback ----------------
+
+    private fun mostrarStatus(msg: String) {
+        mensagemLocal = msg
+        mensagemLocalAteMs = System.currentTimeMillis() + 10_000
+        findViewById<TextView>(R.id.status).text = msg
+    }
+
+    private fun toast(msg: String, longo: Boolean = false) {
+        Toast.makeText(this, msg, if (longo) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+    }
+
+    // ---------------- permissões por ação ----------------
+
+    private data class PedidoPermissao(
+        val acao: FluxoConexao.Acao,
+        val pedidas: List<String>,
+        val aoLiberar: () -> Unit,
+    )
+
+    private val pedidos = mutableMapOf<Int, PedidoPermissao>()
+    private var proximoCodigo = 100
+
+    private fun concedida(perm: String): Boolean =
+        ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Executa [aoLiberar] se as permissões obrigatórias da ação estiverem
+     * concedidas, pedindo as que faltam (obrigatórias + opcionais) numa
+     * única solicitação com callback próprio. Opcional negada = aviso e
+     * executa mesmo assim. Obrigatória negada = diálogo explicando o que
+     * liberar, com botão para as configurações do app.
+     */
+    private fun comPermissoes(acao: FluxoConexao.Acao, aoLiberar: () -> Unit) {
+        val sdk = Build.VERSION.SDK_INT
+        val todas = FluxoConexao.obrigatorias(acao, sdk) + FluxoConexao.opcionais(acao, sdk)
+        val faltando = todas.filter { !concedida(it) }
+        if (faltando.isEmpty()) { aoLiberar(); return }
+        val codigo = proximoCodigo++
+        pedidos[codigo] = PedidoPermissao(acao, faltando, aoLiberar)
+        try {
+            ActivityCompat.requestPermissions(this, faltando.toTypedArray(), codigo)
+        } catch (e: Throwable) {
+            Log.e(TAG, "requestPermissions", e)
+            pedidos.remove(codigo)
+            mostrarStatus("Não consegui pedir permissão (${e.message}). " +
+                "Libere Bluetooth/localização em Configurações → Apps → OBD Meriva → Permissões.")
+            toast("Falha ao pedir permissão — veja o status na tela", longo = true)
+        }
+    }
+
+    override fun onRequestPermissionsResult(req: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(req, perms, res)
+        val pedido = pedidos.remove(req) ?: run {
+            Log.w(TAG, "resultado de permissão sem pedido correspondente: req=$req")
+            return
+        }
+        val concedidas = (FluxoConexao.obrigatorias(pedido.acao, Build.VERSION.SDK_INT) +
+            FluxoConexao.opcionais(pedido.acao, Build.VERSION.SDK_INT))
+            .filter { concedida(it) }.toSet()
+        val avaliacao = FluxoConexao.avaliar(pedido.acao, Build.VERSION.SDK_INT, concedidas)
+        if (!avaliacao.podeExecutar) {
+            val nomes = avaliacao.faltandoObrigatorias
+                .joinToString(", ") { FluxoConexao.nomePermissao(it) }
+            mostrarStatus("Permissão negada: $nomes. Sem ela não dá para " +
+                "listar/conectar no ELM327.")
+            AlertDialog.Builder(this)
+                .setTitle("Falta permissão")
+                .setMessage("Para usar o OBD, libere: $nomes.\n\n" +
+                    "Toque em Abrir configurações → Permissões e permita. " +
+                    "Depois volte e toque no botão de novo.")
+                .setPositiveButton("Abrir configurações") { _, _ -> abrirConfiguracoesApp() }
+                .setNegativeButton("Agora não", null)
+                .show()
+            return
+        }
+        if (FluxoConexao.PERM_LOCALIZACAO_BG in pedido.pedidas &&
+            !concedida(FluxoConexao.PERM_LOCALIZACAO_BG)) {
+            mostrarStatus("Localização \"o tempo todo\" negada: a automação liga, " +
+                "mas o GPS em segundo plano pode não gravar. Libere em " +
+                "Configurações → Apps → OBD Meriva → Permissões → Localização.")
+            toast("Sem localização o tempo todo, o GPS pode não gravar", longo = true)
+        }
+        if (avaliacao.faltandoOpcionais.isNotEmpty()) {
+            val nomes = avaliacao.faltandoOpcionais
+                .joinToString(", ") { FluxoConexao.nomePermissao(it) }
+            val aviso = if (FluxoConexao.PERM_LOCALIZACAO in avaliacao.faltandoOpcionais)
+                "Sem localização precisa o OBD conecta, mas o GPS não grava pontos. " +
+                    "Libere depois em Permissões se quiser o trajeto."
+            else "Seguindo sem: $nomes."
+            mostrarStatus(aviso)
+            toast(aviso, longo = true)
+        }
+        pedido.aoLiberar()
+    }
+
+    private fun abrirConfiguracoesApp() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")))
+        } catch (e: Throwable) {
+            Log.e(TAG, "abrir configurações do app", e)
+            toast("Abra Configurações → Apps → OBD Meriva → Permissões", longo = true)
+        }
+    }
+
+    // ---------------- Bluetooth / seleção do ELM327 ----------------
+
+    /** Adaptador pronto ou null (já avisando o usuário com o motivo). */
+    private fun adaptadorPronto(): BluetoothAdapter? {
+        val adapter = try {
+            (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+        } catch (e: Throwable) {
+            Log.e(TAG, "BluetoothManager", e); null
+        }
+        if (adapter == null) {
+            mostrarStatus("Este aparelho não tem Bluetooth disponível para o app.")
+            toast("Bluetooth indisponível neste aparelho", longo = true)
+            return null
+        }
+        if (!adapter.isEnabled) {
+            mostrarStatus("Bluetooth desligado. Ligue o Bluetooth e tente de novo.")
+            AlertDialog.Builder(this)
+                .setTitle("Bluetooth desligado")
+                .setMessage("Ligue o Bluetooth do celular e pareie o ELM327 " +
+                    "(PIN 1234 ou 0000) com a ignição da Meriva ligada.")
+                .setPositiveButton("Abrir Bluetooth") { _, _ ->
+                    try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                    catch (e: Throwable) { Log.e(TAG, "abrir BT settings", e) }
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            return null
+        }
+        return adapter
+    }
+
+    /** Pareados ou null (já avisando: vazio, sem permissão, erro). */
+    @SuppressLint("MissingPermission")
+    private fun pareados(adapter: BluetoothAdapter): List<BluetoothDevice>? {
+        val lista = try {
+            adapter.bondedDevices?.toList() ?: emptyList()
+        } catch (e: SecurityException) {
+            Log.e(TAG, "bondedDevices sem permissão", e)
+            mostrarStatus("Sem permissão de Bluetooth para listar os pareados. " +
+                "Libere Dispositivos por perto nas permissões do app.")
+            toast("Falta permissão de Bluetooth", longo = true)
+            return null
+        } catch (e: Throwable) {
+            Log.e(TAG, "bondedDevices", e)
+            mostrarStatus("Erro ao listar dispositivos pareados: ${e.message ?: e.javaClass.simpleName}")
+            return null
+        }
+        if (lista.isEmpty()) {
+            mostrarStatus("Nenhum dispositivo Bluetooth pareado. Pareie o ELM327 antes.")
+            AlertDialog.Builder(this)
+                .setTitle("Nenhum dispositivo pareado")
+                .setMessage("O ELM327 precisa estar pareado no Android antes de " +
+                    "aparecer aqui.\n\n1. Pluge o adaptador na Meriva e ligue a ignição.\n" +
+                    "2. Configurações → Bluetooth → parear o adaptador (PIN 1234 ou 0000).\n" +
+                    "3. Volte aqui e toque de novo.")
+                .setPositiveButton("Abrir Bluetooth") { _, _ ->
+                    try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                    catch (e: Throwable) { Log.e(TAG, "abrir BT settings", e) }
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            return null
+        }
+        return lista
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun rotuloItem(d: BluetoothDevice): String {
+        val nome = try { d.name } catch (e: Throwable) {
+            Log.w(TAG, "nome do dispositivo", e); null
+        }
+        val salvo = if (d.address == Prefs.elmMac(this)) "  ✓ salvo" else ""
+        return "${nome ?: "sem nome"}$salvo\n${d.address}"
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun nomeDe(d: BluetoothDevice): String? =
+        try { d.name } catch (e: Throwable) { Log.w(TAG, "nome do dispositivo", e); null }
+
+    /** Salva a seleção com confirmação visível; devolve se salvou. */
+    private fun salvarElm(d: BluetoothDevice): Boolean {
+        val ok = Prefs.setElm(this, d.address, nomeDe(d))
+        val rotulo = FluxoConexao.rotuloDispositivo(Prefs.elmNome(this), Prefs.elmMac(this))
+        if (ok) {
+            mostrarStatus("ELM327 salvo: $rotulo")
+            toast("ELM327 salvo: $rotulo", longo = true)
+        } else {
+            Log.e(TAG, "Prefs.setElm falhou para ${d.address}")
+            mostrarStatus("Não consegui salvar o ELM327 ($rotulo). Tente selecionar de novo.")
+            toast("Falha ao salvar o ELM327", longo = true)
+        }
+        renderizar()
+        return ok
+    }
+
+    private fun definirElm() {
+        val adapter = adaptadorPronto() ?: return
+        val lista = pareados(adapter) ?: return
+        mostrarStatus("Escolha o ELM327 da Meriva na lista (${lista.size} pareado(s))…")
+        AlertDialog.Builder(this)
+            .setTitle("ELM327 da Meriva (gatilho da automação)")
+            .setItems(lista.map { rotuloItem(it) }.toTypedArray()) { _, i ->
+                salvarElm(lista[i])
+            }
+            .setNegativeButton("Cancelar") { _, _ ->
+                mostrarStatus("Seleção cancelada. ELM327 salvo: " +
+                    FluxoConexao.rotuloDispositivo(Prefs.elmNome(this), Prefs.elmMac(this)))
+            }
+            .show()
+    }
+
+    /**
+     * Connect manual: usa o ELM327 salvo direto (sem lista); sem salvo,
+     * abre a lista, salva a escolha e já conecta nela.
+     */
+    private fun conectarManual() {
+        val adapter = adaptadorPronto() ?: return
+        val macSalvo = Prefs.elmMac(this)
+        if (macSalvo != null) {
+            val rotulo = FluxoConexao.rotuloDispositivo(Prefs.elmNome(this), macSalvo)
+            mostrarStatus("Conectando em $rotulo… (pode levar alguns segundos)")
+            toast("Conectando em $rotulo…")
+            iniciar(simulada = false, mac = macSalvo)
+            return
+        }
+        val lista = pareados(adapter) ?: return
+        mostrarStatus("Nenhum ELM327 salvo ainda — escolha o adaptador para conectar.")
+        AlertDialog.Builder(this)
+            .setTitle("Escolha o adaptador OBD")
+            .setItems(lista.map { rotuloItem(it) }.toTypedArray()) { _, i ->
+                if (salvarElm(lista[i])) {
+                    mostrarStatus("Conectando em ${rotuloItem(lista[i]).replace("\n", " ")}…")
+                    iniciar(simulada = false, mac = lista[i].address)
+                }
+            }
+            .setNegativeButton("Cancelar") { _, _ -> mostrarStatus("Conexão cancelada.") }
+            .show()
+    }
+
+    // ---------------- automação ----------------
+
+    private fun alternarAutomacao() {
+        if (Prefs.automacaoLigada(this)) {
+            Prefs.setAutomacaoLigada(this, false)
+            parar()
+            mostrarStatus("Automação desligada.")
+            toast("Automação desligada")
+            renderizar()
+            return
+        }
+        if (Prefs.elmMac(this) == null) {
+            mostrarStatus("Primeiro defina o ELM327 da Meriva.")
+            toast("Primeiro toque em Definir ELM327", longo = true)
+            comPermissoes(FluxoConexao.Acao.DEFINIR_ELM) { definirElm() }
+            return
+        }
+        comPermissoes(FluxoConexao.Acao.AUTOMACAO) {
+            // Localização "sempre" é pedida à parte (Android 11+); a
+            // negação não bloqueia a automação, só avisa que o GPS em
+            // segundo plano pode não gravar.
+            if (Build.VERSION.SDK_INT >= 29 && !concedida(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+                mostrarStatus("Para gravar o GPS com a tela apagada, permita " +
+                    "localização \"o tempo todo\" na próxima tela.")
+                val codigo = proximoCodigo++
+                pedidos[codigo] = PedidoPermissao(
+                    FluxoConexao.Acao.AUTOMACAO,
+                    listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+                    ligarAutomacaoDeFato()
+                }
+                try {
+                    ActivityCompat.requestPermissions(
+                        this, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), codigo)
+                } catch (e: Throwable) {
+                    Log.e(TAG, "pedir localização em segundo plano", e)
+                    pedidos.remove(codigo)
+                    ligarAutomacaoDeFato()
+                }
+            } else {
+                ligarAutomacaoDeFato()
+            }
+        }
+    }
+
+    private fun ligarAutomacaoDeFato() {
+        // Bateria sem restrição: a Samsung mata serviço em segundo plano.
+        try {
+            val pm = getSystemService(android.os.PowerManager::class.java)
+            if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                mostrarStatus("Permita bateria sem restrição para a Samsung não " +
+                    "matar o vigia em segundo plano.")
+                startActivity(Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")))
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "pedir bateria sem restrição", e)
+        }
+        Prefs.setAutomacaoLigada(this, true)
+        if (iniciarServico(LoggingService.ACAO_VIGIA)) {
+            val rotulo = FluxoConexao.rotuloDispositivo(Prefs.elmNome(this), Prefs.elmMac(this))
+            mostrarStatus("Automação ligada: aguardando $rotulo. " +
+                "Grava só com o ELM327 conectado e motor ligado.")
+            toast("Automação ligada — aguardando a Meriva", longo = true)
+        }
+        renderizar()
+    }
+
+    // ---------------- serviço ----------------
+
+    private fun iniciarServico(acao: String): Boolean {
+        return try {
+            ContextCompat.startForegroundService(this,
+                Intent(this, LoggingService::class.java).setAction(acao))
+            true
+        } catch (e: Throwable) {
+            Log.e(TAG, "startForegroundService $acao", e)
+            mostrarStatus("Não consegui iniciar o serviço de registro: " +
+                "${e.message ?: e.javaClass.simpleName}")
+            toast("Falha ao iniciar o registro — veja o status", longo = true)
+            false
+        }
+    }
+
+    private fun iniciar(simulada: Boolean, mac: String?) {
+        centralizou = false
+        val intent = Intent(this, LoggingService::class.java).apply {
+            action = LoggingService.ACAO_INICIAR
+            putExtra(LoggingService.EXTRA_SIMULADA, simulada)
+            putExtra(LoggingService.EXTRA_MAC, mac)
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (e: Throwable) {
+            Log.e(TAG, "iniciar sessão", e)
+            mostrarStatus("Não consegui iniciar a conexão: ${e.message ?: e.javaClass.simpleName}")
+            toast("Falha ao iniciar — veja o status na tela", longo = true)
+        }
+    }
+
+    private fun parar() {
+        try {
+            startService(Intent(this, LoggingService::class.java).apply {
+                action = LoggingService.ACAO_PARAR
+            })
+        } catch (e: Throwable) {
+            Log.e(TAG, "parar serviço", e)
+            mostrarStatus("Erro ao encerrar: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    // ---------------- configuração de envio / Maps (v0.3/v0.4) ----------------
+
+    private fun configurarEnvio() {
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        fun campo(rotulo: String, valor: String): EditText {
+            layout.addView(TextView(this).apply { text = rotulo })
+            val e = EditText(this).apply { setText(valor); setSingleLine(true) }
+            layout.addView(e)
+            return e
+        }
+        val clientId = campo("Client ID OAuth do Drive (passo único, ver README)",
+            Prefs.driveClientId(this))
+        val url = campo("URL do receptor no PC (Tailscale), ex.: http://100.x.x.x:8765/rota",
+            Prefs.urlEnvio(this))
+        val token = campo("Token do receptor (o mesmo do receptor_rotas.py)",
+            Prefs.tokenEnvio(this))
+        AlertDialog.Builder(this)
+            .setTitle("Envio automático")
+            .setView(layout)
+            .setPositiveButton("Salvar") { _, _ ->
+                Prefs.setDriveClientId(this, clientId.text.toString())
+                Prefs.setEnvioHttp(this, url.text.toString(), token.text.toString())
+                mostrarStatus("Configuração de envio salva.")
+                toast("Configuração salva")
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun abrirMaps(navegar: Boolean) {
+        val campo = findViewById<EditText>(R.id.destino)
+        val aviso = findViewById<TextView>(R.id.avisoDestino)
+        val destino = MapsLinks.normalizar(campo.text?.toString())
+        if (destino == null) {
+            aviso.text = "Digite um destino (endereço ou nome do lugar) antes de " +
+                if (navegar) "navegar." else "buscar."
+            aviso.visibility = View.VISIBLE
+            campo.requestFocus()
+            toast("Digite um destino primeiro")
+            return
+        }
+        aviso.visibility = View.GONE
+        // Pedido do Mateus (28/12/2026): perguntar toda vez qual app de
+        // navegação usar, nunca abrir o Maps no automático.
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (navegar) "Navegar com qual app?" else "Buscar com qual app?")
+            .setItems(arrayOf("Waze", "Google Maps")) { _, qual ->
+                abrirNoApp(destino, navegar, waze = qual == 0)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun abrirNoApp(destino: String, navegar: Boolean, waze: Boolean) {
+        val aviso = findViewById<TextView>(R.id.avisoDestino)
+        val tentativas: List<Pair<String, String?>> = if (waze) listOf(
+            MapsLinks.uriWaze(destino, navegar)!! to MapsLinks.PACOTE_WAZE,
+            MapsLinks.uriWaze(destino, navegar)!! to null
+        ) else if (navegar) listOf(
+            MapsLinks.uriNavegacao(destino)!! to MapsLinks.PACOTE_MAPS,
+            MapsLinks.uriDirecoesWeb(destino)!! to null,
+            MapsLinks.uriGeoBusca(destino)!! to null
+        ) else listOf(
+            MapsLinks.uriBuscaMaps(destino)!! to MapsLinks.PACOTE_MAPS,
+            MapsLinks.uriGeoBusca(destino)!! to null,
+            MapsLinks.uriBuscaMaps(destino)!! to null
+        )
+        for ((uri, pacote) in tentativas) {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+                if (pacote != null) intent.setPackage(pacote)
+                startActivity(intent)
+                val nomeApp = if (waze) "Waze" else "Google Maps"
+                mostrarStatus(if (navegar) "Abrindo navegação no $nomeApp…"
+                    else "Abrindo busca no $nomeApp…")
+                return
+            } catch (e: Throwable) {
+                Log.w(TAG, "abrir Maps $uri", e)
+            }
+        }
+        aviso.text = "Não consegui abrir o app escolhido neste aparelho."
+        aviso.visibility = View.VISIBLE
+        toast("Nenhum app de mapa disponível", longo = true)
+    }
+
+    // ---------------- renderização ----------------
+
+    override fun onResume() {
+        super.onResume()
+        try { mapa?.onResume() } catch (e: Throwable) { Log.w(TAG, "mapa onResume", e) }
+        handler.post(atualizar)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(atualizar)
+        try { mapa?.onPause() } catch (e: Throwable) { Log.w(TAG, "mapa onPause", e) }
+        super.onPause()
+    }
+
+    private fun renderizar() {
+        val s = SessionState.atual
+        fun fmt(v: Double, casas: Int) = String.format(Locale("pt", "BR"), "%.${casas}f", v)
+        val local = mensagemLocal
+        findViewById<TextView>(R.id.status).text =
+            if (local != null && System.currentTimeMillis() < mensagemLocalAteMs) local
+            else s.status + if (s.rodando) " · método: ${s.metodo}" +
+                (s.precisaoGpsM?.let { " · GPS ±${it.toInt()} m" } ?: "") else ""
+        findViewById<TextView>(R.id.velocidade).text = "${s.velocidadeKmh.toInt()} km/h"
+        findViewById<TextView>(R.id.rpm).text = "${s.rpm.toInt()} rpm"
+        findViewById<TextView>(R.id.consumoAtual).text =
+            "Atual (5s): ${fmt(s.litrosHoraAtual, 1)} L/h" +
+                (s.kmPorLitroAtual?.let { " · ${fmt(it, 1)} km/L" } ?: "")
+        findViewById<TextView>(R.id.consumoMedio).text =
+            "Médio sessão: " + (s.kmPorLitroSessao?.let { "${fmt(it, 2)} km/L" } ?: "—")
+        findViewById<TextView>(R.id.kmRodados).text = "${fmt(s.kmSessao, 1)} km"
+        findViewById<TextView>(R.id.litrosSessao).text = "${fmt(s.litrosSessao, 2)} L"
+        findViewById<Button>(R.id.btnConnect).text = when {
+            s.rodando -> "Desconectar"
+            s.conectando -> "Conectando…"
+            else -> "Connect"
+        }
+        val rotuloElm = FluxoConexao.rotuloDispositivo(Prefs.elmNome(this), Prefs.elmMac(this))
+        findViewById<TextView>(R.id.statusAuto).text = buildString {
+            append(if (Prefs.automacaoLigada(this@MainActivity)) "Automação LIGADA" else "Automação desligada")
+            append(" · ELM327 salvo: ").append(rotuloElm)
+            append("\nEstado: ").append(
+                when {
+                    s.conectando -> "conectando no ELM327…"
+                    s.estadoRota == "GRAVANDO" -> "gravando rota"
+                    s.estadoRota == "QUEDA_TOLERADA" -> "Bluetooth caiu, aguardando reconexão"
+                    s.estadoRota == "CONECTADO_SEM_MOTOR" -> "conectado, aguardando motor"
+                    else -> "aguardando a Meriva"
+                })
+            append(" · fila de envio: ").append(s.filaPendente)
+            append(" · Drive: ").append(if (DriveAuth.conectado(this@MainActivity)) "conectado" else "não")
+            s.ultimaRota?.let { append("\n").append(it) }
+        }
+        findViewById<Button>(R.id.btnAutomacao).text =
+            if (Prefs.automacaoLigada(this)) "Desligar automação" else "Ligar automação"
+        findViewById<Button>(R.id.btnDrive).text =
+            if (DriveAuth.conectado(this)) "Desconectar Drive" else "Conectar Drive"
+
+        val m = mapa
+        if (m != null && s.lat != null && s.lon != null) {
+            try {
+                val p = GeoPoint(s.lat, s.lon)
+                marcador?.position = p
+                synchronized(SessionState.trajeto) {
+                    linhaTrajeto?.setPoints(SessionState.trajeto.map { GeoPoint(it.first, it.second) })
+                }
+                if (!centralizou) { m.controller.setCenter(p); centralizou = true }
+                m.invalidate()
+            } catch (e: Throwable) {
+                Log.w(TAG, "renderizar mapa", e)
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "ObdMeriva"
+    }
+}
