@@ -31,6 +31,7 @@ import com.mateus.obdmeriva.auto.Prefs
 import com.mateus.obdmeriva.data.Db
 import com.mateus.obdmeriva.data.Exporter
 import com.mateus.obdmeriva.data.RotaResumo
+import com.mateus.obdmeriva.data.apagarTodasRotas
 import com.mateus.obdmeriva.data.listarRotas
 import com.mateus.obdmeriva.data.pontosDaRota
 import com.mateus.obdmeriva.net.DriveAuth
@@ -108,7 +109,13 @@ class MainActivity : Activity() {
                 }
                 false
             }
-            marcador = Marker(m).apply { title = Prefs.nomeVeiculo(this@MainActivity) }
+            marcador = Marker(m).apply {
+                title = Prefs.nomeVeiculo(this@MainActivity)
+                icon = iconeCarro()
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                setFlat(true)
+            }
+            iniciarBussola()
             m.overlays.add(linhaTrajeto); m.overlays.add(marcador)
             mapa = m
         } catch (e: Throwable) {
@@ -180,6 +187,7 @@ class MainActivity : Activity() {
             }
         }
         findViewById<Button>(R.id.btnConfigEnvio).setOnClickListener { configurarEnvio() }
+        findViewById<Button>(R.id.btnApagarRotas).setOnClickListener { confirmarApagarRotas() }
         findViewById<View>(R.id.btnMenu).setOnClickListener { abrirMenu(true) }
         findViewById<View>(R.id.scrim).setOnClickListener { abrirMenu(false) }
         findViewById<View>(R.id.abaMapa).setOnClickListener { mostrarAba(rotas = false) }
@@ -579,8 +587,8 @@ class MainActivity : Activity() {
             Prefs.cilindradaL(this).toString())
         val combustivel = campo("Combustível: gasolina, etanol, flex ou diesel",
             Prefs.combustivel(this))
-        val clientId = campo("Client ID OAuth do Drive (passo único, ver README)",
-            Prefs.driveClientId(this))
+        // Client ID embutido nunca é exibido: campo vazio = manter o atual.
+        val clientId = campo("Client ID OAuth do Drive (vazio = manter embutido)", "")
         val url = campo("URL do receptor no PC (Tailscale), ex.: http://100.x.x.x:8765/rota",
             Prefs.urlEnvio(this))
         val token = campo("Token do receptor (o mesmo do receptor_rotas.py)",
@@ -592,7 +600,8 @@ class MainActivity : Activity() {
                 Prefs.setVeiculo(this, nomeVeiculo.text.toString(),
                     cilindrada.text.toString().replace(',', '.').toDoubleOrNull() ?: 1.4,
                     combustivel.text.toString())
-                Prefs.setDriveClientId(this, clientId.text.toString())
+                if (clientId.text.toString().isNotBlank())
+                    Prefs.setDriveClientId(this, clientId.text.toString())
                 Prefs.setEnvioHttp(this, url.text.toString(), token.text.toString())
                 mostrarStatus("Configuração de envio salva.")
                 toast("Configuração salva")
@@ -732,6 +741,92 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------------- ícone do carro orientado ----------------
+
+    private var rumoAtual = 0f
+
+    /** Carro visto de cima, desenhado na identidade do app (frente para cima). */
+    private fun iconeCarro(): android.graphics.drawable.Drawable {
+        val tam = 120
+        val bmp = android.graphics.Bitmap.createBitmap(
+            tam, tam, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val corpo = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#0E7A5B")
+        }
+        val vidro = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#BFEFE0")
+        }
+        val roda = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#0B1220")
+        }
+        val luz = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#FFD166")
+        }
+        // rodas
+        for (x in listOf(18f, 88f)) for (y in listOf(24f, 80f))
+            c.drawRoundRect(x, y, x + 14f, y + 22f, 5f, 5f, roda)
+        // carroceria
+        c.drawRoundRect(28f, 8f, 92f, 112f, 22f, 22f, corpo)
+        // para-brisa e teto
+        c.drawRoundRect(36f, 34f, 84f, 52f, 8f, 8f, vidro)
+        c.drawRoundRect(38f, 56f, 82f, 84f, 10f, 10f, corpo)
+        c.drawRoundRect(38f, 88f, 82f, 100f, 8f, 8f, vidro)
+        // faróis (frente = cima)
+        c.drawCircle(40f, 16f, 6f, luz)
+        c.drawCircle(80f, 16f, 6f, luz)
+        return android.graphics.drawable.BitmapDrawable(resources, bmp)
+    }
+
+    private fun girarCarro(rumoGraus: Float) {
+        // Suaviza a virada para não tremer com o sensor.
+        var delta = ((rumoGraus - rumoAtual + 540f) % 360f) - 180f
+        rumoAtual = (rumoAtual + delta * 0.35f + 360f) % 360f
+        marcador?.rotation = rumoAtual
+        mapa?.invalidate()
+    }
+
+    /** Bússola do aparelho: o carro aponta para onde o dispositivo está virado. */
+    private fun iniciarBussola() {
+        try {
+            val sm = getSystemService(android.hardware.SensorManager::class.java)
+            val acelerometro = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+            val magnetico = sm.getDefaultSensor(android.hardware.Sensor.TYPE_MAGNETIC_FIELD)
+            if (acelerometro == null || magnetico == null) return
+            val gravidade = FloatArray(3); val campo = FloatArray(3)
+            var temGravidade = false; var temCampo = false
+            val listener = object : android.hardware.SensorEventListener {
+                override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                    when (e.sensor.type) {
+                        android.hardware.Sensor.TYPE_ACCELEROMETER -> {
+                            System.arraycopy(e.values, 0, gravidade, 0, 3); temGravidade = true
+                        }
+                        android.hardware.Sensor.TYPE_MAGNETIC_FIELD -> {
+                            System.arraycopy(e.values, 0, campo, 0, 3); temCampo = true
+                        }
+                    }
+                    if (!temGravidade || !temCampo) return
+                    // Em movimento, o rumo do GPS manda; parado, a bússola.
+                    if (SessionState.atual.velocidadeKmh > 5) return
+                    val rot = FloatArray(9); val orient = FloatArray(3)
+                    if (android.hardware.SensorManager.getRotationMatrix(
+                            rot, null, gravidade, campo)) {
+                        android.hardware.SensorManager.getOrientation(rot, orient)
+                        val azimute = Math.toDegrees(orient[0].toDouble()).toFloat()
+                        girarCarro((azimute + 360f) % 360f)
+                    }
+                }
+                override fun onAccuracyChanged(sensor: android.hardware.Sensor?, acc: Int) {}
+            }
+            sm.registerListener(listener, acelerometro,
+                android.hardware.SensorManager.SENSOR_DELAY_UI)
+            sm.registerListener(listener, magnetico,
+                android.hardware.SensorManager.SENSOR_DELAY_UI)
+        } catch (e: Throwable) {
+            Log.w(TAG, "bússola", e)
+        }
+    }
+
     // ---------------- menu, abas, rotas, localização ----------------
 
     private fun abrirMenu(abrir: Boolean) {
@@ -771,6 +866,7 @@ class MainActivity : Activity() {
                     val m = mapa ?: return
                     val p = GeoPoint(loc.latitude, loc.longitude)
                     if (SessionState.atual.lat == null) marcador?.position = p
+                    if (loc.hasBearing() && loc.speed > 1f) girarCarro(loc.bearing)
                     if (!centralizou) { m.controller.setCenter(p); centralizou = true }
                     else if (seguindo && SessionState.atual.lat == null)
                         m.controller.animateTo(p)
@@ -790,6 +886,27 @@ class MainActivity : Activity() {
         } catch (e: Throwable) {
             Log.w(TAG, "localização", e)
         }
+    }
+
+    private fun confirmarApagarRotas() {
+        AlertDialog.Builder(this)
+            .setTitle("Apagar todas as rotas?")
+            .setMessage("O histórico gravado neste aparelho será removido. " +
+                "Arquivos já enviados ao Drive não são apagados.")
+            .setPositiveButton("Apagar") { _, _ ->
+                Thread {
+                    val n = runCatching { Db(this).apagarTodasRotas() }.getOrDefault(0)
+                    runOnUiThread {
+                        abrirMenu(false)
+                        mostrarStatus("$n rota(s) apagada(s).")
+                        toast("$n rota(s) apagada(s)")
+                        if (findViewById<View>(R.id.painelRotas).visibility == View.VISIBLE)
+                            carregarRotas()
+                    }
+                }.start()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun carregarRotas() {

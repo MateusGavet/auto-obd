@@ -1,5 +1,11 @@
 # Histórico de versões — Auto OBD
 
+## v0.7.1 — 28/12/2026
+- Ícone de carro visto de cima no mapa, girando conforme a direção do
+  dispositivo (bússola parado; rumo do GPS em movimento), com suavização.
+- Client ID OAuth não é mais exibido nas configurações.
+- Botão Apagar rotas no menu, com confirmação.
+
 ## v0.7.0 — 28/12/2026
 - Novo visual com identidade própria (azul-petróleo + verde-menta):
   mapa em tela cheia acompanhando a localização atual, busca de endereço

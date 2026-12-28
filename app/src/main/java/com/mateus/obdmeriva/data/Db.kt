@@ -151,3 +151,11 @@ fun Db.pontosDaRota(sessaoId: Long): List<Pair<Double, Double>> {
     }
     return out
 }
+
+/** Apaga todo o histórico de rotas (sessões, amostras e pontos GPS). */
+fun Db.apagarTodasRotas(): Int {
+    val db = writableDatabase
+    db.delete("amostras_obd", null, null)
+    db.delete("pontos_gps", null, null)
+    return db.delete("sessoes", null, null)
+}
