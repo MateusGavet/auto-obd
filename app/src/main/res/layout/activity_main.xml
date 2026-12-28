@@ -1,89 +1,195 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:orientation="vertical" android:layout_width="match_parent"
-    android:layout_height="match_parent" android:padding="12dp">
+<!-- Auto OBD: mapa em tela cheia, busca flutuante no topo, menu lateral,
+     painel de telemetria embaixo e aba de rotas. Identidade própria:
+     azul-petróleo escuro + verde-menta. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#0B1220">
 
-    <TextView android:id="@+id/status" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:text="Desconectado" android:textSize="14sp" />
-
-    <GridLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:columnCount="2" android:layout_marginTop="8dp">
-        <TextView android:id="@+id/velocidade" android:layout_width="0dp"
-            android:layout_columnWeight="1" android:textSize="34sp" android:text="0 km/h" />
-        <TextView android:id="@+id/rpm" android:layout_width="0dp"
-            android:layout_columnWeight="1" android:textSize="34sp" android:text="0 rpm" />
-        <TextView android:id="@+id/consumoAtual" android:layout_width="0dp"
-            android:layout_columnWeight="1" android:textSize="20sp" android:text="Atual (5s): —" />
-        <TextView android:id="@+id/consumoMedio" android:layout_width="0dp"
-            android:layout_columnWeight="1" android:textSize="20sp" android:text="Médio sessão: —" />
-        <TextView android:id="@+id/kmRodados" android:layout_width="0dp"
-            android:layout_columnWeight="1" android:textSize="20sp" android:text="0,0 km" />
-        <TextView android:id="@+id/litrosSessao" android:layout_width="0dp"
-            android:layout_columnWeight="1" android:textSize="20sp" android:text="0,00 L" />
-    </GridLayout>
-
-    <!-- Mapa entra por código (MainActivity): se o osmdroid falhar, a tela abre sem ele. -->
     <FrameLayout android:id="@+id/mapaContainer"
-        android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:layout_marginTop="8dp" />
+        android:layout_width="match_parent" android:layout_height="match_parent" />
 
-    <!-- v0.4: automação (grava só com o ELM327 do veículo conectado + motor ligado). -->
-    <TextView android:id="@+id/statusAuto" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:layout_marginTop="6dp"
-        android:textSize="13sp"
-        android:text="Automação desligada. Grave só com o veículo: ligue a automação e defina o ELM327 do veículo." />
-    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-        <Button android:id="@+id/btnAutomacao" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="Ligar automação" />
-        <Button android:id="@+id/btnDefinirElm" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="Definir ELM327" />
-        <Button android:id="@+id/btnEnviarAgora" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="Enviar fila" />
+    <!-- Busca de endereço no topo, estilo navegação -->
+    <LinearLayout android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_margin="12dp">
+        <LinearLayout android:orientation="horizontal"
+            android:layout_width="match_parent" android:layout_height="56dp"
+            android:background="@drawable/card_claro" android:elevation="8dp"
+            android:gravity="center_vertical" android:paddingStart="6dp" android:paddingEnd="6dp">
+            <TextView android:id="@+id/btnMenu" android:layout_width="48dp"
+                android:layout_height="48dp" android:gravity="center"
+                android:text="☰" android:textSize="22sp" android:textColor="#0E1726" />
+            <EditText android:id="@+id/destino" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="match_parent"
+                android:background="@null" android:hint="Para onde vamos?"
+                android:textColor="#0E1726" android:textColorHint="#7A8AA0"
+                android:textSize="16sp" android:inputType="textPostalAddress"
+                android:singleLine="true" android:imeOptions="actionGo" />
+            <TextView android:id="@+id/btnBuscarMaps" android:layout_width="48dp"
+                android:layout_height="48dp" android:gravity="center"
+                android:text="⌕" android:textSize="26sp" android:textColor="#0E7A5B" />
+        </LinearLayout>
+        <TextView android:id="@+id/avisoDestino" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textSize="13sp"
+            android:textColor="#FFB454" android:visibility="gone"
+            android:layout_marginTop="6dp" android:layout_marginStart="8dp" />
+        <LinearLayout android:orientation="horizontal"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp">
+            <TextView android:id="@+id/btnNavegar" android:layout_width="wrap_content"
+                android:layout_height="36dp" android:gravity="center"
+                android:paddingStart="18dp" android:paddingEnd="18dp"
+                android:background="@drawable/chip" android:elevation="6dp"
+                android:text="Navegar" android:textSize="14sp" android:textStyle="bold"
+                android:textColor="#06251B" />
+        </LinearLayout>
     </LinearLayout>
-    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-        <Button android:id="@+id/btnDrive" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="Conectar Drive" />
-        <Button android:id="@+id/btnConfigEnvio" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="Configurar envio" />
-    </LinearLayout>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textSize="12sp"
-        android:text="Permissões: localização \u201csempre\u201d, Bluetooth e notificações; bateria do app \u201csem restrição\u201d (Samsung). Sem conexão com o ELM327 nada é gravado (a pé/carona não vira rota)." />
 
-    <!-- v0.3: destino + navegação abrindo o Google Maps (intent, sem chave/custo). -->
-    <EditText android:id="@+id/destino" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:layout_marginTop="8dp"
-        android:hint="Destino (endereço ou nome do lugar)"
-        android:inputType="textPostalAddress" android:singleLine="true"
-        android:imeOptions="actionGo" />
-    <TextView android:id="@+id/avisoDestino" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:textSize="13sp"
+    <!-- Botão seguir localização -->
+    <TextView android:id="@+id/btnSeguir" android:layout_width="52dp"
+        android:layout_height="52dp" android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="12dp" android:gravity="center"
+        android:background="@drawable/card" android:elevation="8dp"
+        android:text="◎" android:textSize="26sp" android:textColor="#2EE6A8" />
+
+    <!-- Painel inferior: telemetria + status -->
+    <LinearLayout android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom" android:layout_margin="12dp"
+        android:layout_marginBottom="76dp" android:background="@drawable/card"
+        android:elevation="10dp" android:padding="16dp">
+        <LinearLayout android:orientation="horizontal"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <LinearLayout android:orientation="vertical" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content">
+                <TextView android:id="@+id/velocidade" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="0 km/h"
+                    android:textSize="30sp" android:textStyle="bold" android:textColor="#F2F7FB" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="VELOCIDADE" android:textSize="10sp" android:textColor="#7A8AA0" />
+            </LinearLayout>
+            <LinearLayout android:orientation="vertical" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content">
+                <TextView android:id="@+id/rpm" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="0 rpm"
+                    android:textSize="30sp" android:textStyle="bold" android:textColor="#F2F7FB" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="ROTAÇÃO" android:textSize="10sp" android:textColor="#7A8AA0" />
+            </LinearLayout>
+            <LinearLayout android:orientation="vertical" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content">
+                <TextView android:id="@+id/consumoAtual" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="—"
+                    android:textSize="22sp" android:textStyle="bold" android:textColor="#2EE6A8" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="CONSUMO AGORA" android:textSize="10sp" android:textColor="#7A8AA0" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp">
+            <TextView android:id="@+id/consumoMedio" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="Média: —" android:textSize="14sp" android:textColor="#C7D5E4" />
+            <TextView android:id="@+id/kmRodados" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="0,0 km" android:textSize="14sp" android:textColor="#C7D5E4" />
+            <TextView android:id="@+id/litrosSessao" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="0,00 L" android:textSize="14sp" android:textColor="#FFB454" />
+        </LinearLayout>
+        <TextView android:id="@+id/status" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="10dp"
+            android:text="Desconectado" android:textSize="12sp" android:textColor="#8FA6BC" />
+        <TextView android:id="@+id/statusAuto" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:textSize="12sp" android:textColor="#5E748C" android:text="" />
+    </LinearLayout>
+
+    <!-- Barra inferior: Mapa | Rotas -->
+    <LinearLayout android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="64dp"
+        android:layout_gravity="bottom" android:background="#0E1726"
+        android:elevation="12dp">
+        <TextView android:id="@+id/abaMapa" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="match_parent"
+            android:gravity="center" android:text="◎  Mapa" android:textSize="15sp"
+            android:textStyle="bold" android:textColor="#2EE6A8" />
+        <TextView android:id="@+id/abaRotas" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="match_parent"
+            android:gravity="center" android:text="≋  Rotas" android:textSize="15sp"
+            android:textColor="#8FA6BC" />
+    </LinearLayout>
+
+    <!-- Aba de rotas -->
+    <LinearLayout android:id="@+id/painelRotas" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#0B1220" android:visibility="gone"
+        android:padding="16dp" android:paddingBottom="76dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Minhas rotas" android:textSize="24sp" android:textStyle="bold"
+            android:textColor="#F2F7FB" />
+        <TextView android:id="@+id/resumoRotas" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:text="" android:textSize="13sp" android:textColor="#8FA6BC" />
+        <ScrollView android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:layout_marginTop="12dp">
+            <LinearLayout android:id="@+id/listaRotas" android:orientation="vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- Menu lateral -->
+    <View android:id="@+id/scrim" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:background="#99000000"
         android:visibility="gone" />
-    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-        <Button android:id="@+id/btnNavegar" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content" android:text="Navegar" />
-        <Button android:id="@+id/btnBuscarMaps" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content" android:text="Buscar no Maps" />
-    </LinearLayout>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textSize="12sp"
-        android:text="Rota econômica: escolha dentro do Google Maps (não dá para pré-selecionar aqui). Se a sessão estiver ativa, o registro OBD/GPS continua em segundo plano." />
-
-    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:layout_marginTop="8dp">
-        <Button android:id="@+id/btnConnect" android:layout_width="0dp"
-            android:layout_weight="2" android:layout_height="wrap_content" android:text="Connect" />
-        <Button android:id="@+id/btnDemo" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content" android:text="Demo" />
-        <Button android:id="@+id/btnExportar" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content" android:text="Exportar" />
-    </LinearLayout>
-</LinearLayout>
+    <ScrollView android:id="@+id/menuLateral" android:layout_width="300dp"
+        android:layout_height="match_parent" android:layout_gravity="start"
+        android:background="#0E1726" android:elevation="16dp" android:visibility="gone">
+        <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:padding="20dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Auto OBD" android:textSize="26sp" android:textStyle="bold"
+                android:textColor="#2EE6A8" />
+            <TextView android:id="@+id/menuVeiculo" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginBottom="18dp"
+                android:text="" android:textSize="13sp" android:textColor="#8FA6BC" />
+            <Button android:id="@+id/btnAutomacao" android:layout_width="match_parent"
+                android:layout_height="52dp" android:layout_marginBottom="10dp"
+                android:background="@drawable/item_menu" android:textColor="#F2F7FB"
+                android:text="Ligar automação" android:textAllCaps="false" />
+            <Button android:id="@+id/btnDefinirElm" android:layout_width="match_parent"
+                android:layout_height="52dp" android:layout_marginBottom="10dp"
+                android:background="@drawable/item_menu" android:textColor="#F2F7FB"
+                android:text="Definir ELM327" android:textAllCaps="false" />
+            <Button android:id="@+id/btnConnect" android:layout_width="match_parent"
+                android:layout_height="52dp" android:layout_marginBottom="10dp"
+                android:background="@drawable/item_menu" android:textColor="#F2F7FB"
+                android:text="Conectar" android:textAllCaps="false" />
+            <Button android:id="@+id/btnEnviarAgora" android:layout_width="match_parent"
+                android:layout_height="52dp" android:layout_marginBottom="10dp"
+                android:background="@drawable/item_menu" android:textColor="#F2F7FB"
+                android:text="Enviar fila" android:textAllCaps="false" />
+            <Button android:id="@+id/btnDrive" android:layout_width="match_parent"
+                android:layout_height="52dp" android:layout_marginBottom="10dp"
+                android:background="@drawable/item_menu" android:textColor="#F2F7FB"
+                android:text="Conectar Drive" android:textAllCaps="false" />
+            <Button android:id="@+id/btnConfigEnvio" android:layout_width="match_parent"
+                android:layout_height="52dp" android:layout_marginBottom="10dp"
+                android:background="@drawable/item_menu" android:textColor="#F2F7FB"
+                android:text="Veículo e envio" android:textAllCaps="false" />
+            <Button android:id="@+id/btnDemo" android:layout_width="match_parent"
+                android:layout_height="52dp" android:layout_marginBottom="10dp"
+                android:background="@drawable/item_menu" android:textColor="#F2F7FB"
+                android:text="Demo" android:textAllCaps="false" />
+            <Button android:id="@+id/btnExportar" android:layout_width="match_parent"
+                android:layout_height="52dp" android:layout_marginBottom="18dp"
+                android:background="@drawable/item_menu" android:textColor="#F2F7FB"
+                android:text="Exportar" android:textAllCaps="false" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="12sp" android:textColor="#5E748C"
+                android:text="Permissões: localização “sempre”, Bluetooth e notificações; bateria do app “sem restrição”. Sem conexão com o ELM327 nada é gravado." />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

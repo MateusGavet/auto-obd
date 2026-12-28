@@ -113,3 +113,41 @@ fun Db.inicioSessao(id: Long): Long {
         return if (c.moveToFirst()) c.getLong(0) else 0L
     }
 }
+
+/** Resumo de uma rota gravada, para a aba de rotas. */
+data class RotaResumo(
+    val id: Long, val inicioMs: Long, val fimMs: Long?, val simulada: Boolean,
+    val litros: Double, val kmObd: Double, val kmGps: Double,
+    val paradoTransitoMs: Long, val pontosGps: Int,
+)
+
+fun Db.listarRotas(limite: Int = 100): List<RotaResumo> {
+    val out = mutableListOf<RotaResumo>()
+    readableDatabase.rawQuery(
+        """SELECT s.id, s.inicio_ms, s.fim_ms, s.simulada, s.litros_estimados,
+                  s.km_obd, s.km_gps, s.tempo_parado_transito_ms,
+                  (SELECT COUNT(*) FROM pontos_gps g WHERE g.sessao_id = s.id)
+           FROM sessoes s ORDER BY s.inicio_ms DESC LIMIT ?""",
+        arrayOf(limite.toString())).use { c ->
+        while (c.moveToNext()) out += RotaResumo(
+            id = c.getLong(0), inicioMs = c.getLong(1),
+            fimMs = if (c.isNull(2)) null else c.getLong(2),
+            simulada = c.getInt(3) == 1,
+            litros = if (c.isNull(4)) 0.0 else c.getDouble(4),
+            kmObd = if (c.isNull(5)) 0.0 else c.getDouble(5),
+            kmGps = if (c.isNull(6)) 0.0 else c.getDouble(6),
+            paradoTransitoMs = if (c.isNull(7)) 0 else c.getLong(7),
+            pontosGps = c.getInt(8))
+    }
+    return out
+}
+
+fun Db.pontosDaRota(sessaoId: Long): List<Pair<Double, Double>> {
+    val out = mutableListOf<Pair<Double, Double>>()
+    readableDatabase.rawQuery(
+        "SELECT lat, lon FROM pontos_gps WHERE sessao_id = ? ORDER BY t_ms",
+        arrayOf(sessaoId.toString())).use { c ->
+        while (c.moveToNext()) out += c.getDouble(0) to c.getDouble(1)
+    }
+    return out
+}

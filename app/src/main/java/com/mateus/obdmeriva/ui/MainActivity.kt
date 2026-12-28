@@ -30,6 +30,9 @@ import com.mateus.obdmeriva.auto.FluxoConexao
 import com.mateus.obdmeriva.auto.Prefs
 import com.mateus.obdmeriva.data.Db
 import com.mateus.obdmeriva.data.Exporter
+import com.mateus.obdmeriva.data.RotaResumo
+import com.mateus.obdmeriva.data.listarRotas
+import com.mateus.obdmeriva.data.pontosDaRota
 import com.mateus.obdmeriva.net.DriveAuth
 import com.mateus.obdmeriva.service.LoggingService
 import com.mateus.obdmeriva.service.SessionState
@@ -59,6 +62,10 @@ class MainActivity : Activity() {
     private var marcador: Marker? = null
     private val handler = Handler(Looper.getMainLooper())
     private var centralizou = false
+    /** Mapa acompanha a localização atual até o usuário arrastar. */
+    private var seguindo = true
+    private var ultimaLat: Double? = null
+    private var ultimaLon: Double? = null
 
     /** Mensagem local recente: tem prioridade no status por alguns segundos. */
     private var mensagemLocal: String? = null
@@ -91,7 +98,16 @@ class MainActivity : Activity() {
             m.setMultiTouchControls(true)
             m.controller.setZoom(16.0)
             m.controller.setCenter(GeoPoint(-25.4284, -49.2733)) // Curitiba
-            linhaTrajeto = Polyline(m).apply { outlinePaint.strokeWidth = 8f }
+            linhaTrajeto = Polyline(m).apply {
+                outlinePaint.strokeWidth = 10f
+                outlinePaint.color = android.graphics.Color.parseColor("#0E7A5B")
+            }
+            m.setOnTouchListener { _, ev ->
+                if (ev.action == android.view.MotionEvent.ACTION_MOVE && seguindo) {
+                    seguindo = false; atualizarBotaoSeguir()
+                }
+                false
+            }
             marcador = Marker(m).apply { title = Prefs.nomeVeiculo(this@MainActivity) }
             m.overlays.add(linhaTrajeto); m.overlays.add(marcador)
             mapa = m
@@ -164,6 +180,19 @@ class MainActivity : Activity() {
             }
         }
         findViewById<Button>(R.id.btnConfigEnvio).setOnClickListener { configurarEnvio() }
+        findViewById<View>(R.id.btnMenu).setOnClickListener { abrirMenu(true) }
+        findViewById<View>(R.id.scrim).setOnClickListener { abrirMenu(false) }
+        findViewById<View>(R.id.abaMapa).setOnClickListener { mostrarAba(rotas = false) }
+        findViewById<View>(R.id.abaRotas).setOnClickListener { mostrarAba(rotas = true) }
+        findViewById<View>(R.id.btnSeguir).setOnClickListener {
+            seguindo = true; atualizarBotaoSeguir()
+            val la = ultimaLat; val lo = ultimaLon
+            if (la != null && lo != null)
+                mapa?.controller?.animateTo(GeoPoint(la, lo))
+            else toast("Buscando sua localização…")
+        }
+        atualizarBotaoSeguir()
+        iniciarLocalizacao()
 
         // Sem pedido de permissão em massa na abertura (era parte do bug):
         // cada botão pede só o que precisa, na hora do toque.
@@ -653,16 +682,16 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.velocidade).text = "${s.velocidadeKmh.toInt()} km/h"
         findViewById<TextView>(R.id.rpm).text = "${s.rpm.toInt()} rpm"
         findViewById<TextView>(R.id.consumoAtual).text =
-            "Atual (5s): ${fmt(s.litrosHoraAtual, 1)} L/h" +
-                (s.kmPorLitroAtual?.let { " · ${fmt(it, 1)} km/L" } ?: "")
+            s.kmPorLitroAtual?.let { "${fmt(it, 1)} km/L" }
+                ?: if (s.litrosHoraAtual > 0) "${fmt(s.litrosHoraAtual, 1)} L/h" else "—"
         findViewById<TextView>(R.id.consumoMedio).text =
-            "Médio sessão: " + (s.kmPorLitroSessao?.let { "${fmt(it, 2)} km/L" } ?: "—")
+            "Média: " + (s.kmPorLitroSessao?.let { "${fmt(it, 2)} km/L" } ?: "—")
         findViewById<TextView>(R.id.kmRodados).text = "${fmt(s.kmSessao, 1)} km"
         findViewById<TextView>(R.id.litrosSessao).text = "${fmt(s.litrosSessao, 2)} L"
         findViewById<Button>(R.id.btnConnect).text = when {
             s.rodando -> "Desconectar"
             s.conectando -> "Conectando…"
-            else -> "Connect"
+            else -> "Conectar"
         }
         val rotuloElm = FluxoConexao.rotuloDispositivo(Prefs.elmNome(this), Prefs.elmMac(this))
         findViewById<TextView>(R.id.statusAuto).text = buildString {
@@ -693,7 +722,9 @@ class MainActivity : Activity() {
                 synchronized(SessionState.trajeto) {
                     linhaTrajeto?.setPoints(SessionState.trajeto.map { GeoPoint(it.first, it.second) })
                 }
+                ultimaLat = s.lat; ultimaLon = s.lon
                 if (!centralizou) { m.controller.setCenter(p); centralizou = true }
+                else if (seguindo) m.controller.animateTo(p)
                 m.invalidate()
             } catch (e: Throwable) {
                 Log.w(TAG, "renderizar mapa", e)
@@ -701,7 +732,152 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------------- menu, abas, rotas, localização ----------------
+
+    private fun abrirMenu(abrir: Boolean) {
+        findViewById<View>(R.id.menuLateral).visibility =
+            if (abrir) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.scrim).visibility =
+            if (abrir) View.VISIBLE else View.GONE
+        if (abrir) findViewById<TextView>(R.id.menuVeiculo).text =
+            "${Prefs.nomeVeiculo(this)} · ${Prefs.cilindradaL(this)} · ${Prefs.combustivel(this)}"
+    }
+
+    private fun mostrarAba(rotas: Boolean) {
+        findViewById<View>(R.id.painelRotas).visibility =
+            if (rotas) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.abaMapa).setTextColor(
+            android.graphics.Color.parseColor(if (rotas) "#8FA6BC" else "#2EE6A8"))
+        findViewById<TextView>(R.id.abaRotas).setTextColor(
+            android.graphics.Color.parseColor(if (rotas) "#2EE6A8" else "#8FA6BC"))
+        if (rotas) carregarRotas()
+    }
+
+    private fun atualizarBotaoSeguir() {
+        findViewById<TextView>(R.id.btnSeguir).setTextColor(
+            android.graphics.Color.parseColor(if (seguindo) "#2EE6A8" else "#8FA6BC"))
+    }
+
+    /** Localização atual do aparelho para o mapa acompanhar mesmo sem rota. */
+    private fun iniciarLocalizacao() {
+        try {
+            if (ContextCompat.checkSelfPermission(this,
+                    Manifest.permission.ACCESS_FINE_LOCATION) !=
+                PackageManager.PERMISSION_GRANTED) return
+            val lm = getSystemService(android.location.LocationManager::class.java)
+            val listener = object : android.location.LocationListener {
+                override fun onLocationChanged(loc: android.location.Location) {
+                    ultimaLat = loc.latitude; ultimaLon = loc.longitude
+                    val m = mapa ?: return
+                    val p = GeoPoint(loc.latitude, loc.longitude)
+                    if (SessionState.atual.lat == null) marcador?.position = p
+                    if (!centralizou) { m.controller.setCenter(p); centralizou = true }
+                    else if (seguindo && SessionState.atual.lat == null)
+                        m.controller.animateTo(p)
+                    m.invalidate()
+                }
+                @Deprecated("compat") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+                override fun onProviderEnabled(p: String) {}
+                override fun onProviderDisabled(p: String) {}
+            }
+            for (prov in listOf(android.location.LocationManager.GPS_PROVIDER,
+                    android.location.LocationManager.NETWORK_PROVIDER)) {
+                runCatching {
+                    lm.getLastKnownLocation(prov)?.let { listener.onLocationChanged(it) }
+                    lm.requestLocationUpdates(prov, 2_000L, 5f, listener)
+                }
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "localização", e)
+        }
+    }
+
+    private fun carregarRotas() {
+        val lista = findViewById<android.widget.LinearLayout>(R.id.listaRotas)
+        lista.removeAllViews()
+        Thread {
+            val rotas = runCatching { Db(this).listarRotas() }.getOrDefault(emptyList())
+            runOnUiThread {
+                val totalKm = rotas.sumOf { maxOf(it.kmObd, it.kmGps) }
+                val totalL = rotas.sumOf { it.litros }
+                findViewById<TextView>(R.id.resumoRotas).text =
+                    "${rotas.size} rota(s) · ${fmtPt(totalKm, 1)} km · ${fmtPt(totalL, 2)} L" +
+                    if (totalL > 0) " · média ${fmtPt(totalKm / totalL, 2)} km/L" else ""
+                if (rotas.isEmpty()) {
+                    lista.addView(TextView(this).apply {
+                        text = "Nenhuma rota gravada ainda. Ligue a automação no menu ☰ e dirija com o ELM327 conectado."
+                        setTextColor(android.graphics.Color.parseColor("#8FA6BC"))
+                        textSize = 14f
+                    })
+                }
+                for (r in rotas) lista.addView(cartaoRota(r))
+            }
+        }.start()
+    }
+
+    private fun fmtPt(v: Double, casas: Int) =
+        String.format(Locale("pt", "BR"), "%.${casas}f", v)
+
+    private fun cartaoRota(r: RotaResumo): View {
+        val km = maxOf(r.kmObd, r.kmGps)
+        val data = java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm", Locale("pt", "BR"))
+            .format(java.util.Date(r.inicioMs))
+        val durMin = ((r.fimMs ?: r.inicioMs) - r.inicioMs) / 60_000
+        val media = if (r.litros > 0) "${fmtPt(km / r.litros, 2)} km/L" else "— km/L"
+        val card = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.card)
+            setPadding(40, 32, 40, 32)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 24 }
+            isClickable = true
+            setOnClickListener { abrirRotaNoMapa(r) }
+        }
+        card.addView(TextView(this).apply {
+            text = data + if (r.simulada) "  ·  demo" else ""
+            setTextColor(android.graphics.Color.parseColor("#F2F7FB"))
+            textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        card.addView(TextView(this).apply {
+            text = "${fmtPt(km, 1)} km · ${fmtPt(r.litros, 2)} L · $media · $durMin min" +
+                if (r.paradoTransitoMs > 0) " · parado ${r.paradoTransitoMs / 60_000} min" else ""
+            setTextColor(android.graphics.Color.parseColor("#2EE6A8"))
+            textSize = 14f
+        })
+        card.addView(TextView(this).apply {
+            text = if (r.pontosGps > 0) "Toque para ver o trajeto no mapa"
+                   else "Sem trajeto GPS nesta rota"
+            setTextColor(android.graphics.Color.parseColor("#5E748C"))
+            textSize = 12f
+        })
+        return card
+    }
+
+    private fun abrirRotaNoMapa(r: RotaResumo) {
+        Thread {
+            val pontos = runCatching { Db(this).pontosDaRota(r.id) }.getOrDefault(emptyList())
+            runOnUiThread {
+                mostrarAba(rotas = false)
+                seguindo = false; atualizarBotaoSeguir()
+                val m = mapa
+                if (m != null && pontos.isNotEmpty()) {
+                    val geo = pontos.map { GeoPoint(it.first, it.second) }
+                    linhaTrajeto?.setPoints(geo)
+                    marcador?.position = geo.first()
+                    val box = org.osmdroid.util.BoundingBox.fromGeoPoints(geo)
+                    runCatching { m.zoomToBoundingBox(box, true, 80) }
+                    m.invalidate()
+                }
+                val km = maxOf(r.kmObd, r.kmGps)
+                mostrarStatus("Rota ${fmtPt(km, 1)} km · ${fmtPt(r.litros, 2)} L" +
+                    if (r.litros > 0) " · ${fmtPt(km / r.litros, 2)} km/L" else "")
+            }
+        }.start()
+    }
+
     companion object {
-        private const val TAG = "ObdMeriva"
+        private const val TAG = "AutoObd"
     }
 }

@@ -1,5 +1,15 @@
 # Histórico de versões — Auto OBD
 
+## v0.7.0 — 28/12/2026
+- Novo visual com identidade própria (azul-petróleo + verde-menta):
+  mapa em tela cheia acompanhando a localização atual, busca de endereço
+  flutuante no topo, menu lateral (☰) com automação, ELM327, conexão,
+  fila, Drive, configurações, demo e exportação fora da tela inicial.
+- Painel inferior de telemetria (velocidade, rotação, consumo) com o
+  status da conexão embaixo.
+- Aba Rotas: histórico com data, km, litros, média km/L, duração e
+  tempo parado; toque abre o trajeto no mapa.
+
 ## v0.6.0 — 28/12/2026
 - App generalizado para veículos em geral: nome Auto OBD, perfil do
   veículo configurável (nome, cilindrada, combustível gasolina/etanol/
